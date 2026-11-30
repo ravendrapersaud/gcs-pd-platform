@@ -41,3 +41,6 @@ export function hireSummary(
   const yrs = yearsOfService(year, month, today)
   return `${label} · ${yrs === 0 ? 'less than a year' : `${yrs} year${yrs === 1 ? '' : 's'}`}`
 }
+
+/** The years-of-service badge shows once someone has worked here more than this many years. */
+export const SERVICE_BADGE_MIN_YEARS = 10

@@ -13,7 +13,8 @@ import RecordActivity from '@/components/RecordActivity'
 import type { FormField } from '@/lib/types'
 import { TRACK_LABELS, TRACK_BLURBS, type Track } from '@/lib/tracks'
 import clsx from 'clsx'
-import { MONTH_NAMES, hireSummary, hireYearOptions } from '@/lib/hireDate'
+import { MONTH_NAMES, SERVICE_BADGE_MIN_YEARS, hireSummary, hireYearOptions, yearsOfService } from '@/lib/hireDate'
+import ServiceBadge from '@/components/ServiceBadge'
 
 type Named = { first_name: string; last_name: string } | null
 export interface PortfolioData {
@@ -523,6 +524,12 @@ export default function PortfolioPage() {
               <p className="text-xs text-navy-200/80 mt-0.5 capitalize">{p.employee_type ?? ''} · {p.role}</p>
               <HireLine profileId={p.id} year={p.hire_year ?? null} month={p.hire_month ?? null} canEdit={!!data.viewer?.isAdmin} onSaved={load} />
             </div>
+            {(() => {
+              const yrs = yearsOfService(p.hire_year, p.hire_month)
+              return yrs != null && yrs > SERVICE_BADGE_MIN_YEARS
+                ? <div className="ml-auto pl-2"><ServiceBadge years={yrs} /></div>
+                : null
+            })()}
           </div>
         </div>
         <div className="px-6 py-3 flex items-center justify-between gap-3 flex-wrap">
