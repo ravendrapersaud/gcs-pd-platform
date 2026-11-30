@@ -38,7 +38,7 @@ export default function ReportBuilder() {
         { data: observations }, { data: goals }, { data: assignments },
         { data: spotlights }, { data: settings },
       ] = await Promise.all([
-        supabase.from('profiles').select('id, first_name, last_name, email, title, division, department, employee_type, role, employee_id, hire_date, pd_allotment, needs_setup'),
+        supabase.from('profiles').select('id, first_name, last_name, email, title, division, department, employee_type, role, employee_id, hire_year, hire_month, pd_allotment, needs_setup'),
         supabase.from('pd_activities').select('user_id, title, type, activity_date, hours, verified, notes'),
         supabase.from('funding_requests').select('user_id, title, amount, status, is_overseas_travel, decision_note, reviewed_by, reviewed_at, created_at'),
         supabase.from('observations').select('observed_id, observer_id, observed_at, signed_off, obs_type, twg_data'),

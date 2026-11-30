@@ -1,16 +1,23 @@
--- ── Profiles: month and year hired (idempotent) ─────────────────────
--- profiles.hire_date — the month a person was hired, stored as the first
--- of that month (only the month and year are meaningful). Edited on the
--- Roster and loaded through the roster CSV's hire_month column (YYYY-MM).
--- Covered by the existing profiles policies. Safe to run multiple times.
+-- ── Profiles: year and month hired (idempotent) ─────────────────────
+-- profiles.hire_year  — e.g. 2019
+-- profiles.hire_month — 1–12, optional (leave blank when only the year
+--                       is known)
+-- Set by admins on the Roster and on a person's Portfolio page. Covered by
+-- the existing profiles policies (admins may update any profile).
+-- Safe to run multiple times.
 
 alter table public.profiles
-  add column if not exists hire_date date;
+  add column if not exists hire_year  smallint,
+  add column if not exists hire_month smallint;
 
 do $$
 begin
-  if not exists (select 1 from pg_constraint where conname = 'profiles_hire_date_first_of_month') then
+  if not exists (select 1 from pg_constraint where conname = 'profiles_hire_year_check') then
     alter table public.profiles
-      add constraint profiles_hire_date_first_of_month check (hire_date is null or extract(day from hire_date) = 1);
+      add constraint profiles_hire_year_check check (hire_year is null or hire_year between 1900 and 2100);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'profiles_hire_month_check') then
+    alter table public.profiles
+      add constraint profiles_hire_month_check check (hire_month is null or hire_month between 1 and 12);
   end if;
 end $$;

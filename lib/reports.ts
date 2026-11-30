@@ -14,7 +14,7 @@ import {
 } from './funds'
 import { roleAccessLabel } from './roles'
 import { MODES, excerptsForNote, type TwgData } from './twg'
-import { toHireMonth, yearsOfService } from './hireDate'
+import { MONTH_NAMES, yearsOfService } from './hireDate'
 
 export type ReportSubject = 'people' | 'activities' | 'funding' | 'observations'
 export type FieldType = 'text' | 'number' | 'currency' | 'date' | 'bool'
@@ -82,7 +82,8 @@ interface ProfileRow {
   employee_type: string | null
   role: string
   employee_id: string | null
-  hire_date?: string | null
+  hire_year?: number | null
+  hire_month?: number | null
   pd_allotment: number | null
   needs_setup: boolean | null
 }
@@ -132,6 +133,7 @@ export const SUBJECTS: {
       { key: 'email', label: 'Email', group: 'Identity', type: 'text' },
       { key: 'title', label: 'Title', group: 'Identity', type: 'text' },
       { key: 'employee_id', label: 'Employee ID', group: 'Identity', type: 'text' },
+      { key: 'hire_year', label: 'Year Hired', group: 'Identity', type: 'number' },
       { key: 'hire_month', label: 'Month Hired', group: 'Identity', type: 'text' },
       { key: 'years_of_service', label: 'Years of Service', group: 'Identity', type: 'number' },
       { key: 'division', label: 'Division', group: 'Organization', type: 'text' },
@@ -258,8 +260,9 @@ export function buildPeopleRecords(data: RawData, cfg: FundConfig, target: numbe
       email: p.email ?? '',
       title: p.title ?? '',
       employee_id: p.employee_id ?? '',
-      hire_month: toHireMonth(p.hire_date),
-      years_of_service: yearsOfService(p.hire_date),
+      hire_year: p.hire_year ?? null,
+      hire_month: p.hire_month ? MONTH_NAMES[p.hire_month - 1] : '',
+      years_of_service: yearsOfService(p.hire_year, p.hire_month),
       division: p.division ?? '',
       department: p.department ?? '',
       employee_type: p.employee_type ?? '',

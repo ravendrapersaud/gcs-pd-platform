@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import { IconDownload, IconFileDrop } from '@/components/icons'
 
 const REQUIRED_FIELDS = ['email', 'first_name', 'last_name']
-const OPTIONAL_FIELDS = ['title', 'division', 'department', 'employee_id', 'employee_type', 'role', 'primary_supervisor_email', 'secondary_supervisor_email', 'hire_month']
+const OPTIONAL_FIELDS = ['title', 'division', 'department', 'employee_id', 'employee_type', 'role', 'primary_supervisor_email', 'secondary_supervisor_email']
 
 interface CsvRow {
   email: string
@@ -24,12 +24,11 @@ interface CsvRow {
 interface ImportResult {
   created: number
   skipped: number
-  updated?: number
   errors: { row: number; email: string; error: string }[]
 }
 
 const TEMPLATE_CSV = [
-  'employee_id,first_name,last_name,email,title,division,department,employee_type,role,primary_supervisor_email,secondary_supervisor_email,hire_month',
+  'employee_id,first_name,last_name,email,title,division,department,employee_type,role,primary_supervisor_email,secondary_supervisor_email',
   'EMP-100,Jane,Smith,jsmith@gcschool.org,Math Teacher,High School,Mathematics,faculty,staff,kchaloner@gcschool.org,',
   'EMP-101,Alex,Johnson,ajohnson@gcschool.org,Division Head,Middle School,Leadership,faculty,supervisor,kim@gcschool.org,',
   'EMP-102,Sam,Lee,slee@gcschool.org,IT Specialist,,Technology,staff,staff,ravendra@gcschool.org,',
@@ -261,11 +260,6 @@ export default function ImportCsvPage() {
               <p className="text-sm text-yellow-600 mt-1">Skipped (existing)</p>
             </div>
           </div>
-          {(result.updated ?? 0) > 0 && (
-            <p className="text-sm text-navy-800 bg-navy-50 rounded-lg px-4 py-2">
-              Hire month added for {result.updated} existing {result.updated === 1 ? 'person' : 'people'}.
-            </p>
-          )}
 
           {result.errors.length > 0 && (
             <div>

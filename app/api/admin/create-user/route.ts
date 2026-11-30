@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
-import { parseHireMonth } from '@/lib/hireDate'
 
 // Creates ONE user (auth row + profile) — the single-person equivalent of
 // the CSV import, for adding a late hire without building a spreadsheet.
@@ -78,11 +77,6 @@ export async function POST(request: NextRequest) {
     allotment = n
   }
 
-  const hireDate = parseHireMonth(body?.hire_month)
-  if (hireDate === 'invalid') {
-    return NextResponse.json({ error: 'hire_month must be a month and year, e.g. 2019-08' }, { status: 400 })
-  }
-
   // ── Refuse duplicates up front for a clear error ─────────────
   const { data: existing } = await supabaseAdmin
     .from('profiles')
@@ -127,7 +121,6 @@ export async function POST(request: NextRequest) {
       department: body?.department?.trim() || null,
       employee_id: body?.employee_id?.trim() || null,
       employee_type: employeeType,
-      hire_date: hireDate,
       pd_allotment: allotment,
       needs_setup: false, // created deliberately with real details
     })
