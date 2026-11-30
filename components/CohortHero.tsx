@@ -4,17 +4,20 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import type { Cohort, CohortSession, CohortTask } from '@/lib/types'
-import { checklistProgress, nextSession, formatSessionDate, formatTimeRange } from '@/lib/cohorts'
+import {
+  activeCohortsSorted, checklistProgress, cohortShortName, nextSession, formatSessionDate, formatTimeRange,
+} from '@/lib/cohorts'
 
-// A prominent "New Faculty" banner on the dashboard home — shown ONLY to members
-// of an active cohort. Checklist progress + next session, linking to the cohort
-// home. Renders nothing for everyone else, so the normal dashboard is unchanged.
+// Prominent cohort banners on the dashboard home — one per active cohort the
+// viewer belongs to (e.g. NEC26 and Associate Teachers), each with checklist
+// progress + next session, linking to that cohort's home. Renders nothing for
+// people in no cohort, so the normal dashboard is unchanged.
 export default function CohortHero() {
   const supabase = createClient()
-  const [cohort, setCohort] = useState<Cohort | null>(null)
+  const [cohorts, setCohorts] = useState<Cohort[]>([])
   const [tasks, setTasks] = useState<CohortTask[]>([])
   const [doneIds, setDoneIds] = useState<string[]>([])
-  const [next, setNext] = useState<CohortSession | null>(null)
+  const [sessions, setSessions] = useState<CohortSession[]>([])
   const [ready, setReady] = useState(false)
 
   const load = useCallback(async () => {
@@ -25,52 +28,59 @@ export default function CohortHero() {
       .from('cohort_members')
       .select('cohort:cohorts(*)')
       .eq('user_id', user.id)
-    const active = (mine ?? [])
-      .map((r) => (r as unknown as { cohort: Cohort }).cohort)
-      .filter((c) => c && c.is_active)
-      .sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))[0] ?? null
+    const active = activeCohortsSorted((mine ?? []).map((r) => (r as unknown as { cohort: Cohort }).cohort))
+    if (active.length === 0) { setReady(true); return }
+    setCohorts(active)
 
-    if (!active) { setReady(true); return }
-    setCohort(active)
-
+    const ids = active.map((c) => c.id)
     const [{ data: tsk }, { data: comp }, { data: sess }] = await Promise.all([
-      supabase.from('cohort_tasks').select('id').eq('cohort_id', active.id),
+      supabase.from('cohort_tasks').select('id, cohort_id').in('cohort_id', ids),
       supabase.from('cohort_task_completions').select('task_id').eq('user_id', user.id),
-      supabase.from('cohort_sessions').select('*').eq('cohort_id', active.id),
+      supabase.from('cohort_sessions').select('*').in('cohort_id', ids),
     ])
     setTasks((tsk ?? []) as CohortTask[])
     setDoneIds(((comp ?? []) as { task_id: string }[]).map((c) => c.task_id))
-    setNext(nextSession((sess ?? []) as CohortSession[]))
+    setSessions((sess ?? []) as CohortSession[])
     setReady(true)
   }, [])
   useEffect(() => { load() }, [load])
 
-  if (!ready || !cohort) return null
-
-  const prog = checklistProgress(tasks, doneIds)
+  if (!ready || cohorts.length === 0) return null
 
   return (
-    <Link href="/dashboard/cohort" className="block card p-0 overflow-hidden hover:shadow-md transition-shadow">
-      <div className="bg-gradient-to-r from-navy-900 to-navy-800 px-5 py-4 sm:flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-navy-200 text-[11px] font-semibold uppercase tracking-widest">New Faculty</p>
-          <h2 className="font-display font-bold text-white text-lg truncate">{cohort.name}</h2>
-          <p className="text-navy-200 text-sm mt-0.5">
-            {next
-              ? <>Next: <span className="text-white">{next.title}</span> · {formatSessionDate(next.session_date)}{formatTimeRange(next.start_time, next.end_time) && ` · ${formatTimeRange(next.start_time, next.end_time)}`}</>
-              : 'Your onboarding home'}
-          </p>
-        </div>
-        <div className="mt-3 sm:mt-0 shrink-0 sm:text-right">
-          <div className="flex items-center gap-2 sm:justify-end">
-            <div className="w-28 bg-white/15 rounded-full h-2">
-              <div className="h-2 rounded-full bg-grace-green" style={{ width: `${prog.pct}%` }} />
+    <div className="space-y-4">
+      {cohorts.map((cohort) => {
+        const prog = checklistProgress(tasks.filter((t) => t.cohort_id === cohort.id), doneIds)
+        const next = nextSession(sessions.filter((s) => s.cohort_id === cohort.id))
+        return (
+          <Link
+            key={cohort.id}
+            href={`/dashboard/cohort?id=${cohort.id}`}
+            className="block card p-0 overflow-hidden hover:shadow-md transition-shadow"
+          >
+            <div className="bg-gradient-to-r from-navy-900 to-navy-800 px-5 py-4 sm:flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-navy-200 text-[11px] font-semibold uppercase tracking-widest">{cohortShortName(cohort)}</p>
+                <h2 className="font-display font-bold text-white text-lg truncate">{cohort.name}</h2>
+                <p className="text-navy-200 text-sm mt-0.5">
+                  {next
+                    ? <>Next: <span className="text-white">{next.title}</span> · {formatSessionDate(next.session_date)}{formatTimeRange(next.start_time, next.end_time) && ` · ${formatTimeRange(next.start_time, next.end_time)}`}</>
+                    : 'Your cohort home'}
+                </p>
+              </div>
+              <div className="mt-3 sm:mt-0 shrink-0 sm:text-right">
+                <div className="flex items-center gap-2 sm:justify-end">
+                  <div className="w-28 bg-white/15 rounded-full h-2">
+                    <div className="h-2 rounded-full bg-grace-green" style={{ width: `${prog.pct}%` }} />
+                  </div>
+                  <span className="text-white text-sm font-medium">{prog.pct}%</span>
+                </div>
+                <span className="text-navy-100 text-xs">{prog.done}/{prog.total} checklist · Open →</span>
+              </div>
             </div>
-            <span className="text-white text-sm font-medium">{prog.pct}%</span>
-          </div>
-          <span className="text-navy-100 text-xs">{prog.done}/{prog.total} checklist · Open →</span>
-        </div>
-      </div>
-    </Link>
+          </Link>
+        )
+      })}
+    </div>
   )
 }

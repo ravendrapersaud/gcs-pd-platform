@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import type { Profile } from '@/lib/types'
+import type { Cohort, Profile } from '@/lib/types'
+import { activeCohortsSorted, cohortShortName } from '@/lib/cohorts'
 import { roleSelfLabel } from '@/lib/roles'
 import clsx from 'clsx'
 
@@ -221,20 +222,23 @@ export default function Sidebar({ profile }: SidebarProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canApprove, pathname])
 
-  // Is the viewer a member of an active cohort? Drives the "New Faculty" item.
+  // The viewer's active cohorts drive the cohort item: labelled with the
+  // cohort's short name ("NEC26", "Associate Teachers"), or "My Cohorts" when
+  // they belong to more than one.
   const canManageCohorts = profile.role === 'admin' || profile.can_manage_cohorts === true
   const canManageFunds = profile.role === 'admin' || profile.can_manage_funds === true
-  const [inCohort, setInCohort] = useState(false)
+  const [cohortNames, setCohortNames] = useState<string[]>([])
+  const inCohort = cohortNames.length > 0
   useEffect(() => {
     let active = true
     supabase
       .from('cohort_members')
-      .select('cohort:cohorts(is_active)')
+      .select('cohort:cohorts(*)')
       .eq('user_id', profile.id)
       .then(({ data }) => {
         if (!active) return
-        const rows = (data ?? []) as unknown as { cohort: { is_active: boolean } | null }[]
-        setInCohort(rows.some((r) => r.cohort?.is_active))
+        const rows = (data ?? []) as unknown as { cohort: Cohort | null }[]
+        setCohortNames(activeCohortsSorted(rows.map((r) => r.cohort)).map(cohortShortName))
       })
     return () => { active = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -250,12 +254,13 @@ export default function Sidebar({ profile }: SidebarProps) {
 
   const userRoleLevel = roleLevel(profile.role)
 
-  // Inject the cohort items: "New Faculty" (members) in Main, "Cohorts"
+  // Inject the cohort items: the member's cohort link in Main, "Cohorts"
   // (managers) in Admin. Built per-render so they react to the flags above.
   const displaySections: NavSection[] = navSections.map((section) => {
     if (section.label === 'Main' && inCohort) {
       const items = [...section.items]
-      items.splice(1, 0, { href: '/dashboard/cohort', label: 'New Faculty', icon: <IconCohort /> })
+      const label = cohortNames.length === 1 ? cohortNames[0] : 'My Cohorts'
+      items.splice(1, 0, { href: '/dashboard/cohort', label, icon: <IconCohort /> })
       return { ...section, items }
     }
     if (section.label === 'Admin' && (canManageCohorts || canManageFunds)) {

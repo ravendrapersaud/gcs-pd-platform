@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import clsx from 'clsx'
 import { createClient } from '@/lib/supabase/client'
@@ -8,7 +8,7 @@ import type {
   Cohort, CohortMember, CohortSession, CohortTask, CohortSlot, Profile,
 } from '@/lib/types'
 import {
-  SLOT_KINDS, SLOT_KIND_LABELS, campusLabel, checklistProgress, splitSessions,
+  SLOT_KINDS, SLOT_KIND_LABELS, activeCohortsSorted, campusLabel, checklistProgress, cohortShortName, splitSessions,
   formatSessionDate, formatTimeRange, dateParts, googleCalendarUrl,
 } from '@/lib/cohorts'
 
@@ -19,6 +19,10 @@ export default function CohortHomePage() {
 
   const [me, setMe] = useState<Profile | null>(null)
   const [cohort, setCohort] = useState<Cohort | null>(null)
+  // Everyone's active cohorts (some people are in two, e.g. NEC26 and
+  // Associate Teachers); `?id=` picks which one this page shows.
+  const [myCohorts, setMyCohorts] = useState<Cohort[]>([])
+  const wantedId = useRef<string | null>(null)
   const [members, setMembers] = useState<CohortMember[]>([])
   const [profiles, setProfiles] = useState<Record<string, Profile>>({})
   const [sessions, setSessions] = useState<CohortSession[]>([])
@@ -44,15 +48,17 @@ export default function CohortHomePage() {
     setMe(p)
     setCanManage(p?.role === 'admin' || p?.can_manage_cohorts === true)
 
-    // My active cohort (most recent).
+    // My active cohorts; show the one named in ?id= (else the first).
     const { data: mine } = await supabase
       .from('cohort_members')
       .select('cohort_id, member_role, cohort:cohorts(*)')
       .eq('user_id', user.id)
-    const active = (mine ?? [])
-      .map((r) => (r as unknown as { cohort: Cohort }).cohort)
-      .filter((c) => c && c.is_active)
-      .sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))[0] ?? null
+    const list = activeCohortsSorted((mine ?? []).map((r) => (r as unknown as { cohort: Cohort }).cohort))
+    setMyCohorts(list)
+    if (wantedId.current === null && typeof window !== 'undefined') {
+      wantedId.current = new URLSearchParams(window.location.search).get('id')
+    }
+    const active = list.find((c) => c.id === wantedId.current) ?? list[0] ?? null
 
     if (!active) {
       setCohort(null)
@@ -99,6 +105,12 @@ export default function CohortHomePage() {
 
   useEffect(() => { load() }, [load])
 
+  const switchCohort = (id: string) => {
+    wantedId.current = id
+    window.history.replaceState(null, '', `/dashboard/cohort?id=${id}`)
+    load()
+  }
+
   const toggleTask = async (taskId: string) => {
     if (!me) return
     const has = doneIds.has(taskId)
@@ -142,7 +154,7 @@ export default function CohortHomePage() {
   if (!cohort) {
     return (
       <div className="card p-6 space-y-2">
-        <h2 className="font-display font-bold text-navy-900 text-lg">New Faculty</h2>
+        <h2 className="font-display font-bold text-navy-900 text-lg">My Cohort</h2>
         <p className="text-sm text-gray-600">You’re not in an active cohort right now.</p>
         {canManage && (
           <Link href="/dashboard/cohorts" className="btn-primary text-sm inline-block mt-2">Manage cohorts →</Link>
@@ -189,6 +201,22 @@ export default function CohortHomePage() {
     <div className="space-y-6">
       {error && <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">{error}</div>}
       {notice && <div className="p-3 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">{notice}</div>}
+
+      {myCohorts.length > 1 && (
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Your cohorts">
+          {myCohorts.map((c) => (
+            <button
+              key={c.id}
+              role="tab"
+              aria-selected={c.id === cohort.id}
+              onClick={() => switchCohort(c.id)}
+              className={clsx('tab', c.id === cohort.id ? 'tab-active' : 'tab-inactive')}
+            >
+              {cohortShortName(c)}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Hero */}
       <div className="card p-0 overflow-hidden">
