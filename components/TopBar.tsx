@@ -24,7 +24,7 @@ const routeMeta: Record<string, { title: string; action?: { label: string; href:
   '/dashboard/pd-log': { title: 'PD Log' },
   '/dashboard/calendar': { title: 'PD Calendar' },
   '/dashboard/workspaces': { title: 'Workspaces' },
-  '/dashboard/cohort': { title: 'New Faculty' },
+  '/dashboard/cohort': { title: 'My Cohort' },
   '/dashboard/cohorts': { title: 'Cohorts' },
   '/dashboard/checkins': { title: 'Team Check-ins' },
   '/dashboard/shout-outs': { title: 'Shout-outs' },

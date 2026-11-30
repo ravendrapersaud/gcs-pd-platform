@@ -1,6 +1,6 @@
 // Pure helpers for New Faculty cohorts — labels, checklist progress, and
 // session/date math. No React, no Supabase. Mirrors lib/checkins.ts.
-import type { CohortSession, CohortTask, SlotKind, CohortMemberRole } from './types'
+import type { Cohort, CohortSession, CohortTask, SlotKind, CohortMemberRole } from './types'
 import { zonedWallClockToUtc } from './ics'
 
 export const SLOT_KINDS: SlotKind[] = ['one_on_one', 'office_hours', 'observation_walk']
@@ -159,4 +159,20 @@ export function googleCalendarUrl(s: {
   if (details) params.set('details', details)
   if (s.location) params.set('location', s.location)
   return `https://calendar.google.com/calendar/render?${params.toString()}`
+}
+
+// ── Several cohorts per person ─────────────────────────────────
+// A person can belong to more than one active cohort (e.g. NEC26 and the
+// Associate Teachers cohort). Oldest first, so the order stays stable as
+// new cohorts are added.
+export function activeCohortsSorted(cohorts: (Cohort | null | undefined)[]): Cohort[] {
+  return cohorts
+    .filter((c): c is Cohort => !!c && c.is_active)
+    .sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? ''))
+}
+
+/** Short label: "NEC26 — New Employee Cohort" → "NEC26"; "Associate Teachers 2026–27" → "Associate Teachers". */
+export function cohortShortName(c: Pick<Cohort, 'name'>): string {
+  const head = c.name.split(' — ')[0].trim()
+  return head.replace(/\s+\d{4}\s*[–-]\s*\d{2,4}$/, '').trim() || c.name
 }

@@ -301,7 +301,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      {/* New Faculty cohort banner — renders only for cohort members */}
+      {/* Cohort banners (one per active cohort) — render only for cohort members */}
       <CohortHero />
 
       {/* Quick actions — role-tailored; each tile links straight to the task */}
