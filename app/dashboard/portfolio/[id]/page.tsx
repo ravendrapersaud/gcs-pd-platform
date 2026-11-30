@@ -13,6 +13,8 @@ import RecordActivity from '@/components/RecordActivity'
 import type { FormField } from '@/lib/types'
 import { TRACK_LABELS, TRACK_BLURBS, type Track } from '@/lib/tracks'
 import clsx from 'clsx'
+import { MONTH_NAMES, SERVICE_BADGE_MIN_YEARS, hireSummary, hireYearOptions, yearsOfService } from '@/lib/hireDate'
+import ServiceBadge from '@/components/ServiceBadge'
 
 type Named = { first_name: string; last_name: string } | null
 export interface PortfolioData {
@@ -21,10 +23,11 @@ export interface PortfolioData {
     first_name: string; last_name: string; title: string | null
     division: string | null; department: string | null; role: string
     campus: string | null; employee_type: string | null; avatar_url: string | null; email: string
+    hire_year?: number | null; hire_month?: number | null
   }
   track: Track
   year: { start: string; end: string; label: string; value: number }
-  viewer: { isSelf: boolean; privileged: boolean }
+  viewer: { isSelf: boolean; privileged: boolean; isAdmin?: boolean }
   goals: {
     id: string; title: string; goal_type: string; status: string; progress_pct: number; due_date: string | null; created_at: string
     scope?: string | null; parent_goal_id?: string | null
@@ -357,6 +360,71 @@ function FormResponseCard({ r, subjectId }: { r: PortfolioData['forms'][number];
   )
 }
 
+// "Hired August 2019 · 7 years" under the name. Admins can set or change the
+// year and month (month optional) right here; everyone else just sees it.
+function HireLine({ profileId, year, month, canEdit, onSaved }: {
+  profileId: string; year: number | null; month: number | null; canEdit: boolean; onSaved: () => void
+}) {
+  const supabase = createClient()
+  const [editing, setEditing] = useState(false)
+  const [y, setY] = useState<number | null>(year)
+  const [m, setM] = useState<number | null>(month)
+  const [saving, setSaving] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  const start = () => { setY(year); setM(month); setErr(null); setEditing(true) }
+  const save = async () => {
+    setSaving(true); setErr(null)
+    const { data, error } = await supabase
+      .from('profiles')
+      .update({ hire_year: y, hire_month: y ? m : null })
+      .eq('id', profileId)
+      .select('id')
+    setSaving(false)
+    if (error || !data || data.length === 0) {
+      setErr(error?.message ?? 'Not saved — only admins can change hire dates.')
+      return
+    }
+    setEditing(false)
+    onSaved()
+  }
+
+  if (editing) {
+    const sel = 'rounded-md bg-white text-gray-900 text-xs px-2 py-1 border border-white/30'
+    return (
+      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+        <label className="text-navy-100" htmlFor="hire-year">Year hired</label>
+        <select id="hire-year" className={sel} value={y ?? ''} onChange={(e) => setY(e.target.value ? Number(e.target.value) : null)}>
+          <option value="">Not set</option>
+          {hireYearOptions().map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+        </select>
+        <label className="text-navy-100" htmlFor="hire-month">Month hired</label>
+        <select id="hire-month" className={sel} value={m ?? ''} disabled={!y} onChange={(e) => setM(e.target.value ? Number(e.target.value) : null)}>
+          <option value="">Not set</option>
+          {MONTH_NAMES.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
+        </select>
+        <button onClick={save} disabled={saving} className="rounded-md bg-white text-navy-900 font-semibold px-2.5 py-1 hover:bg-navy-50 disabled:opacity-60">
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+        <button onClick={() => setEditing(false)} className="text-navy-100 hover:text-white px-1">Cancel</button>
+        {err && <span className="basis-full text-red-200">{err}</span>}
+      </div>
+    )
+  }
+
+  if (!year && !canEdit) return null
+  return (
+    <p className="text-xs text-navy-200/80 mt-0.5">
+      {year ? <>Hired {hireSummary(year, month)}</> : <span className="italic">Hire date not set</span>}
+      {canEdit && (
+        <button onClick={start} className="ml-2 underline underline-offset-2 text-navy-100 hover:text-white">
+          {year ? 'Edit' : 'Add'}
+        </button>
+      )}
+    </p>
+  )
+}
+
 export default function PortfolioPage() {
   const params = useParams()
   const router = useRouter()
@@ -454,7 +522,14 @@ export default function PortfolioPage() {
                 {[p.title, p.division, p.department, p.campus ? `Campus ${p.campus}` : null].filter(Boolean).join(' · ') || '—'}
               </p>
               <p className="text-xs text-navy-200/80 mt-0.5 capitalize">{p.employee_type ?? ''} · {p.role}</p>
+              <HireLine profileId={p.id} year={p.hire_year ?? null} month={p.hire_month ?? null} canEdit={!!data.viewer?.isAdmin} onSaved={load} />
             </div>
+            {(() => {
+              const yrs = yearsOfService(p.hire_year, p.hire_month)
+              return yrs != null && yrs > SERVICE_BADGE_MIN_YEARS
+                ? <div className="ml-auto pl-2"><ServiceBadge years={yrs} /></div>
+                : null
+            })()}
           </div>
         </div>
         <div className="px-6 py-3 flex items-center justify-between gap-3 flex-wrap">

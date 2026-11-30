@@ -10,6 +10,7 @@ import { parseFundSettings, isInFundYear } from '@/lib/funds'
 import { roleAccessLabel, PD_ROLES } from '@/lib/roles'
 import { trackForProfile, studentSupportDepartments, TRACK_LABELS, isTrack } from '@/lib/tracks'
 import clsx from 'clsx'
+import { MONTH_NAMES, hireSummary, hireYearOptions } from '@/lib/hireDate'
 
 interface StaffRow extends Profile {
   supervisors: string
@@ -209,6 +210,8 @@ export default function StaffRosterPage() {
       department: row.department ?? '',
       employee_id: row.employee_id ?? '',
       employee_type: row.employee_type ?? '',
+      hire_year: row.hire_year ?? null,
+      hire_month: row.hire_month ?? null,
       role: row.role,
       can_create_workspaces: row.can_create_workspaces ?? false,
       can_approve_events: row.can_approve_events ?? false,
@@ -297,6 +300,11 @@ export default function StaffRosterPage() {
       department: editForm.department ?? null,
       employee_id: editForm.employee_id?.trim() || null,
       employee_type: editForm.employee_type || null,
+      // Hire year/month: admins only.
+      ...(isAdmin ? {
+        hire_year: editForm.hire_year ?? null,
+        hire_month: editForm.hire_year ? (editForm.hire_month ?? null) : null,
+      } : {}),
       pd_allotment: allotmentInput.trim() === '' ? null : Number(allotmentInput),
       role: editForm.role,
       can_create_workspaces: editForm.can_create_workspaces ?? false,
@@ -433,6 +441,34 @@ export default function StaffRosterPage() {
                 <p className="text-xs text-gray-400 mt-1">
                   Matches the employee_id column in the roster CSV.
                 </p>
+              </div>
+              <div>
+                <label className="label">Year hired</label>
+                <select
+                  className="input"
+                  value={editForm.hire_year ?? ''}
+                  disabled={!isAdmin}
+                  title={isAdmin ? undefined : 'Only admins can change hire dates'}
+                  onChange={(e) => setEditForm({ ...editForm, hire_year: e.target.value ? Number(e.target.value) : null })}
+                >
+                  <option value="">Not set</option>
+                  {hireYearOptions().map((y) => <option key={y} value={y}>{y}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="label">Month hired</label>
+                <select
+                  className="input"
+                  value={editForm.hire_month ?? ''}
+                  disabled={!isAdmin || !editForm.hire_year}
+                  onChange={(e) => setEditForm({ ...editForm, hire_month: e.target.value ? Number(e.target.value) : null })}
+                >
+                  <option value="">{editForm.hire_year ? 'Not set' : 'Choose a year first'}</option>
+                  {MONTH_NAMES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+                </select>
+                {editForm.hire_year && (
+                  <p className="text-xs text-gray-400 mt-1">{hireSummary(editForm.hire_year, editForm.hire_month)}</p>
+                )}
               </div>
               <div>
                 <label className="label">Employee Type</label>

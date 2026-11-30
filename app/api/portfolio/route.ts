@@ -167,7 +167,7 @@ export async function GET(request: NextRequest) {
     profile,
     track: subjectTrack,
     year: { start, end, label, value: year },
-    viewer: { isSelf, privileged },
+    viewer: { isSelf, privileged, isAdmin: role === 'admin' },
     goals: yearGoals,
     projects: projects ?? [],
     observations: observations ?? [],
