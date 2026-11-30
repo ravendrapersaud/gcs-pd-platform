@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@supabase/supabase-js'
 import Papa from 'papaparse'
+import { parseHireMonth } from '@/lib/hireDate'
 
 interface CsvRow {
   email?: string
@@ -12,6 +13,7 @@ interface CsvRow {
   employee_id?: string
   employee_type?: string
   role?: string
+  hire_month?: string
   [key: string]: string | undefined
 }
 
@@ -91,6 +93,7 @@ export async function POST(request: NextRequest) {
 
   let created = 0
   let skipped = 0
+  let updated = 0 // existing people whose hire month was filled in
   const errors: ImportError[] = []
 
   for (let i = 0; i < rows.length; i++) {
@@ -124,6 +127,12 @@ export async function POST(request: NextRequest) {
       })
       continue
     }
+    const hireDate = parseHireMonth(row.hire_month)
+    if (hireDate === 'invalid') {
+      errors.push({ row: rowNum, email, error: `hire_month "${row.hire_month}" isn't a month and year — use YYYY-MM, e.g. 2019-08` })
+      continue
+    }
+
     const employeeType = ['faculty', 'staff', 'admin'].includes(row.employee_type?.trim().toLowerCase() ?? '')
       ? row.employee_type!.trim().toLowerCase()
       : null
@@ -137,7 +146,17 @@ export async function POST(request: NextRequest) {
         .maybeSingle()
 
       if (existingUser) {
-        skipped++
+        // Existing people are otherwise left alone; the one thing a re-import
+        // fills in is the hire month (admins only), so a roster can be
+        // re-uploaded with hire dates added.
+        if (hireDate && callerProfile.role === 'admin') {
+          const { error: upErr } = await supabaseAdmin
+            .from('profiles').update({ hire_date: hireDate }).eq('id', existingUser.id)
+          if (upErr) errors.push({ row: rowNum, email, error: `Hire month not saved: ${upErr.message}` })
+          else updated++
+        } else {
+          skipped++
+        }
         continue
       }
 
@@ -178,6 +197,7 @@ export async function POST(request: NextRequest) {
         department: row.department?.trim() || null,
         employee_id: row.employee_id?.trim() || null,
         employee_type: employeeType,
+        hire_date: hireDate,
       })
 
       if (profileErr) {
@@ -197,5 +217,5 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ created, skipped, errors })
+  return NextResponse.json({ created, skipped, updated, errors })
 }

@@ -10,6 +10,7 @@ import { parseFundSettings, isInFundYear } from '@/lib/funds'
 import { roleAccessLabel, PD_ROLES } from '@/lib/roles'
 import { trackForProfile, studentSupportDepartments, TRACK_LABELS, isTrack } from '@/lib/tracks'
 import clsx from 'clsx'
+import { hireSummary, toHireMonth } from '@/lib/hireDate'
 
 interface StaffRow extends Profile {
   supervisors: string
@@ -22,7 +23,7 @@ interface StaffRow extends Profile {
 const EXPORT_COLUMNS = [
   'employee_id', 'first_name', 'last_name', 'email', 'title',
   'division', 'department', 'employee_type', 'role',
-  'primary_supervisor_email', 'secondary_supervisor_email',
+  'primary_supervisor_email', 'secondary_supervisor_email', 'hire_month',
 ] as const
 
 export default function StaffRosterPage() {
@@ -44,6 +45,7 @@ export default function StaffRosterPage() {
   const [selected, setSelected] = useState<StaffRow | null>(null)
   const [editForm, setEditForm] = useState<Partial<Profile>>({})
   const [allotmentInput, setAllotmentInput] = useState('')
+  const [hireMonthInput, setHireMonthInput] = useState('') // 'YYYY-MM'
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [allProfiles, setAllProfiles] = useState<Profile[]>([])
@@ -53,7 +55,7 @@ export default function StaffRosterPage() {
   const emptyCreateForm = {
     first_name: '', last_name: '', email: '', title: '', division: '',
     department: '', employee_id: '', employee_type: '', role: 'staff',
-    pd_allotment: '', supervisor_id: '',
+    pd_allotment: '', supervisor_id: '', hire_month: '',
   }
   const [showCreate, setShowCreate] = useState(false)
   const [createForm, setCreateForm] = useState({ ...emptyCreateForm })
@@ -166,6 +168,7 @@ export default function StaffRosterPage() {
       role: s.role ?? '',
       primary_supervisor_email: s.primarySupEmail ?? '',
       secondary_supervisor_email: s.secondarySupEmail ?? '',
+      hire_month: toHireMonth(s.hire_date),
     }))
 
   const downloadBlob = (blob: Blob, filename: string) => {
@@ -218,6 +221,7 @@ export default function StaffRosterPage() {
       track: row.track ?? '',
     })
     setAllotmentInput(row.pd_allotment === null || row.pd_allotment === undefined ? '' : String(row.pd_allotment))
+    setHireMonthInput(toHireMonth(row.hire_date))
     setSupervisorId('')
     setSaveError(null)
   }
@@ -297,6 +301,7 @@ export default function StaffRosterPage() {
       department: editForm.department ?? null,
       employee_id: editForm.employee_id?.trim() || null,
       employee_type: editForm.employee_type || null,
+      hire_date: hireMonthInput ? `${hireMonthInput}-01` : null,
       pd_allotment: allotmentInput.trim() === '' ? null : Number(allotmentInput),
       role: editForm.role,
       can_create_workspaces: editForm.can_create_workspaces ?? false,
@@ -432,6 +437,18 @@ export default function StaffRosterPage() {
                 />
                 <p className="text-xs text-gray-400 mt-1">
                   Matches the employee_id column in the roster CSV.
+                </p>
+              </div>
+              <div>
+                <label className="label">Month hired</label>
+                <input
+                  type="month"
+                  className="input"
+                  value={hireMonthInput}
+                  onChange={(e) => setHireMonthInput(e.target.value)}
+                />
+                <p className="text-xs text-gray-400 mt-1">
+                  {hireMonthInput ? hireSummary(`${hireMonthInput}-01`) : 'Month and year only. Also the hire_month column in the roster CSV.'}
                 </p>
               </div>
               <div>
@@ -668,6 +685,10 @@ export default function StaffRosterPage() {
                 <div>
                   <label className="label">Employee ID</label>
                   <input className="input" placeholder="e.g. 4160" value={createForm.employee_id} onChange={(e) => setCreateForm({ ...createForm, employee_id: e.target.value })} />
+                </div>
+                <div>
+                  <label className="label">Month hired</label>
+                  <input type="month" className="input" value={createForm.hire_month} onChange={(e) => setCreateForm({ ...createForm, hire_month: e.target.value })} />
                 </div>
                 <div>
                   <label className="label">Employee Type</label>

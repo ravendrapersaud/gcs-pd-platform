@@ -44,6 +44,7 @@ export interface Profile {
   division: string | null
   department: string | null
   employee_id: string | null
+  hire_date?: string | null // month hired, stored as the 1st of the month (lib/hireDate.ts)
   employee_type: string | null // 'faculty' | 'staff' | 'admin'
   pd_allotment: number | null // per-person override; null = school default
   needs_setup: boolean

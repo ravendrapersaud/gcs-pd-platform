@@ -13,6 +13,7 @@ import RecordActivity from '@/components/RecordActivity'
 import type { FormField } from '@/lib/types'
 import { TRACK_LABELS, TRACK_BLURBS, type Track } from '@/lib/tracks'
 import clsx from 'clsx'
+import { hireSummary } from '@/lib/hireDate'
 
 type Named = { first_name: string; last_name: string } | null
 export interface PortfolioData {
@@ -21,6 +22,7 @@ export interface PortfolioData {
     first_name: string; last_name: string; title: string | null
     division: string | null; department: string | null; role: string
     campus: string | null; employee_type: string | null; avatar_url: string | null; email: string
+    hire_date?: string | null
   }
   track: Track
   year: { start: string; end: string; label: string; value: number }
@@ -454,6 +456,7 @@ export default function PortfolioPage() {
                 {[p.title, p.division, p.department, p.campus ? `Campus ${p.campus}` : null].filter(Boolean).join(' · ') || '—'}
               </p>
               <p className="text-xs text-navy-200/80 mt-0.5 capitalize">{p.employee_type ?? ''} · {p.role}</p>
+              {p.hire_date && <p className="text-xs text-navy-200/80 mt-0.5">Hired {hireSummary(p.hire_date)}</p>}
             </div>
           </div>
         </div>
