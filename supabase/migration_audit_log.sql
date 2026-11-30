@@ -92,7 +92,10 @@ begin
   end if;
   if new.roles is distinct from old.roles then
     ch := ch || jsonb_build_object('roles', jsonb_build_object('from', to_jsonb(old.roles), 'to', to_jsonb(new.roles)));
-    parts := parts || 'scoped roles updated';
+    -- array_append, not ||: a bare string literal on the right of `text[] || x`
+    -- is parsed as an array literal ("malformed array literal" on a value with
+    -- spaces), which aborted the whole profile UPDATE.
+    parts := array_append(parts, 'scoped roles updated');
   end if;
 
   if ch <> '{}'::jsonb then
