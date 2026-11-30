@@ -222,9 +222,9 @@ export default function Sidebar({ profile }: SidebarProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canApprove, pathname])
 
-  // The viewer's active cohorts drive the cohort item: labelled with the
-  // cohort's short name ("NEC26", "Associate Teachers"), or "My Cohorts" when
-  // they belong to more than one.
+  // The viewer's active cohort(s) drive the cohort item. Labelled generically
+  // ("New Employee", or "My Cohorts" for more than one) — never the cohort's
+  // year-specific short name like "NEC26".
   const canManageCohorts = profile.role === 'admin' || profile.can_manage_cohorts === true
   const canManageFunds = profile.role === 'admin' || profile.can_manage_funds === true
   const [cohortNames, setCohortNames] = useState<string[]>([])
@@ -259,7 +259,8 @@ export default function Sidebar({ profile }: SidebarProps) {
   const displaySections: NavSection[] = navSections.map((section) => {
     if (section.label === 'Main' && inCohort) {
       const items = [...section.items]
-      const label = cohortNames.length === 1 ? cohortNames[0] : 'My Cohorts'
+      // Stable, year-independent label (not the cohort's short name like "NEC26").
+      const label = cohortNames.length > 1 ? 'My Cohorts' : 'New Employee'
       items.splice(1, 0, { href: '/dashboard/cohort', label, icon: <IconCohort /> })
       return { ...section, items }
     }
