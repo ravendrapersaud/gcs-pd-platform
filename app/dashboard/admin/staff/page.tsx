@@ -27,6 +27,18 @@ const EXPORT_COLUMNS = [
   'primary_supervisor_email', 'secondary_supervisor_email',
 ] as const
 
+// Fields that make a roster profile "complete", each with a short chip label.
+// Drives the "Needs data" filter and the per-row missing-field chips so admins
+// can find and fill gaps without opening every profile.
+const REQUIRED_FIELDS: { label: string; missing: (s: StaffRow) => boolean }[] = [
+  { label: 'type', missing: (s) => !s.employee_type },
+  { label: 'division', missing: (s) => !s.division },
+  { label: 'dept', missing: (s) => !s.department },
+  { label: 'hire date', missing: (s) => !s.hire_year },
+  { label: 'supervisor', missing: (s) => s.supervisors === '—' },
+]
+const missingFields = (s: StaffRow) => REQUIRED_FIELDS.filter((f) => f.missing(s)).map((f) => f.label)
+
 export default function StaffRosterPage() {
   const supabase = createClient()
   const [staff, setStaff] = useState<StaffRow[]>([])
@@ -37,6 +49,7 @@ export default function StaffRosterPage() {
   const [supFilter, setSupFilter] = useState('')
   const [typeFilter, setTypeFilter] = useState<'' | 'faculty' | 'staff' | 'admin'>('')
   const [needsSetupOnly, setNeedsSetupOnly] = useState(false)
+  const [needsDataOnly, setNeedsDataOnly] = useState(false)
   const [loading, setLoading] = useState(true)
   // Whether the signed-in user is a Platform Admin — gates the Access
   // (role) dropdowns, which only admins may change.
@@ -159,8 +172,11 @@ export default function StaffRosterPage() {
       s.primarySupEmail === supFilter || s.secondarySupEmail === supFilter
     const matchType = !typeFilter || (s.employee_type ?? '').toLowerCase() === typeFilter
     const matchSetup = !needsSetupOnly || s.needs_setup
-    return matchSearch && matchDiv && matchDept && matchRole && matchSup && matchType && matchSetup
+    const matchData = !needsDataOnly || missingFields(s).length > 0
+    return matchSearch && matchDiv && matchDept && matchRole && matchSup && matchType && matchSetup && matchData
   })
+
+  const incompleteCount = staff.filter((s) => missingFields(s).length > 0).length
 
   const sorted = [...filtered].sort((a, b) => {
     let cmp = 0
@@ -823,12 +839,12 @@ export default function StaffRosterPage() {
               </option>
             ))}
           </select>
-          {(divFilter || deptFilter || roleFilter || supFilter || typeFilter || needsSetupOnly || search) && (
+          {(divFilter || deptFilter || roleFilter || supFilter || typeFilter || needsSetupOnly || needsDataOnly || search) && (
             <button
               type="button"
               onClick={() => {
                 setSearch(''); setDivFilter(''); setDeptFilter(''); setRoleFilter('')
-                setSupFilter(''); setTypeFilter(''); setNeedsSetupOnly(false)
+                setSupFilter(''); setTypeFilter(''); setNeedsSetupOnly(false); setNeedsDataOnly(false)
               }}
               className="text-sm text-navy-800 font-medium hover:underline self-center whitespace-nowrap"
             >
@@ -863,6 +879,25 @@ export default function StaffRosterPage() {
                 needsSetupOnly ? 'bg-white/20 text-white' : 'bg-yellow-100 text-yellow-700'
               )}>
                 {staff.filter((s) => s.needs_setup).length}
+              </span>
+            </button>
+          )}
+
+          {incompleteCount > 0 && (
+            <button
+              onClick={() => setNeedsDataOnly(!needsDataOnly)}
+              className={clsx(
+                'tab flex items-center gap-1.5',
+                needsDataOnly ? 'tab-active' : 'tab-inactive'
+              )}
+              title="People missing type, division, department, hire date, or a supervisor"
+            >
+              Needs data
+              <span className={clsx(
+                'text-xs font-bold rounded-full px-1.5',
+                needsDataOnly ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-700'
+              )}>
+                {incompleteCount}
               </span>
             </button>
           )}
@@ -936,12 +971,28 @@ export default function StaffRosterPage() {
                           </span>
                         </div>
                       )}
-                      <span className="font-medium text-gray-900">
-                        {s.first_name} {s.last_name}
-                      </span>
-                      {s.needs_setup && (
-                        <span className="badge badge-yellow text-[10px]">Needs setup</span>
-                      )}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-medium text-gray-900">
+                            {s.first_name} {s.last_name}
+                          </span>
+                          {s.needs_setup && (
+                            <span className="badge badge-yellow text-[10px]">Needs setup</span>
+                          )}
+                        </div>
+                        {missingFields(s).length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {missingFields(s).map((f) => (
+                              <span
+                                key={f}
+                                className="text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 leading-none"
+                              >
+                                no {f}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </td>
                   <td className="px-4 py-3 text-gray-600 hidden md:table-cell">{s.title ?? '—'}</td>
