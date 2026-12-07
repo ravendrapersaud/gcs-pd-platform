@@ -8,6 +8,7 @@ import { DIVISION_OPTIONS, CAMPUSES, campusForDivision } from '@/lib/taxonomy'
 import { departmentGroups, settingsMap, type DepartmentGroup } from '@/lib/appSettings'
 import { parseFundSettings, isInFundYear } from '@/lib/funds'
 import { roleAccessLabel, PD_ROLES } from '@/lib/roles'
+import { byFirstName } from '@/lib/people'
 import { trackForProfile, studentSupportDepartments, TRACK_LABELS, isTrack } from '@/lib/tracks'
 import clsx from 'clsx'
 import { MONTH_NAMES, hireSummary, hireYearOptions } from '@/lib/hireDate'
@@ -49,6 +50,14 @@ export default function StaffRosterPage() {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [allProfiles, setAllProfiles] = useState<Profile[]>([])
   const [supervisorId, setSupervisorId] = useState('')
+  // Click-to-sort on the roster table. Default: Name A–Z (by first name, to
+  // match the people-pickers). Clicking a header toggles asc/desc.
+  const [sortKey, setSortKey] = useState<'name' | 'title' | 'department' | 'supervisors' | 'pdHours' | 'role'>('name')
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc')
+  const toggleSort = (key: typeof sortKey) => {
+    if (sortKey === key) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+    else { setSortKey(key); setSortDir('asc') }
+  }
 
   // ── Add-a-person drawer (single-user equivalent of CSV import) ─
   const emptyCreateForm = {
@@ -136,7 +145,7 @@ export default function StaffRosterPage() {
   const otherDepts = departments.filter((d) => !canonicalDepts.has(d))
   const supervisorOptions = allProfiles
     .filter((p) => p.role === 'supervisor' || p.role === 'admin')
-    .sort((a, b) => (a.last_name ?? '').localeCompare(b.last_name ?? ''))
+    .sort(byFirstName)
 
   const filtered = staff.filter((s) => {
     const name = `${s.first_name} ${s.last_name}`.toLowerCase()
@@ -151,6 +160,19 @@ export default function StaffRosterPage() {
     const matchType = !typeFilter || (s.employee_type ?? '').toLowerCase() === typeFilter
     const matchSetup = !needsSetupOnly || s.needs_setup
     return matchSearch && matchDiv && matchDept && matchRole && matchSup && matchType && matchSetup
+  })
+
+  const sorted = [...filtered].sort((a, b) => {
+    let cmp = 0
+    switch (sortKey) {
+      case 'name': cmp = byFirstName(a, b); break
+      case 'title': cmp = (a.title ?? '').localeCompare(b.title ?? '', undefined, { sensitivity: 'base' }); break
+      case 'department': cmp = (a.department ?? '').localeCompare(b.department ?? '', undefined, { sensitivity: 'base' }); break
+      case 'supervisors': cmp = a.supervisors.localeCompare(b.supervisors, undefined, { sensitivity: 'base' }); break
+      case 'pdHours': cmp = a.pdHours - b.pdHours; break
+      case 'role': cmp = (a.role ?? '').localeCompare(b.role ?? ''); break
+    }
+    return sortDir === 'asc' ? cmp : -cmp
   })
 
   // ── Export (columns match the CSV import format) ─────────────
@@ -605,7 +627,7 @@ export default function StaffRosterPage() {
                 <label className="label">Set Primary Supervisor</label>
                 <select className="input" value={supervisorId} onChange={(e) => setSupervisorId(e.target.value)}>
                   <option value="">Keep existing</option>
-                  {allProfiles.filter((p) => p.id !== selected.id && (p.role === 'supervisor' || p.role === 'admin')).map((p) => (
+                  {allProfiles.filter((p) => p.id !== selected.id && (p.role === 'supervisor' || p.role === 'admin')).sort(byFirstName).map((p) => (
                     <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>
                   ))}
                 </select>
@@ -736,7 +758,7 @@ export default function StaffRosterPage() {
                 <label className="label">Primary Supervisor</label>
                 <select className="input" value={createForm.supervisor_id} onChange={(e) => setCreateForm({ ...createForm, supervisor_id: e.target.value })}>
                   <option value="">None for now</option>
-                  {allProfiles.filter((p) => p.role === 'supervisor' || p.role === 'admin').map((p) => (
+                  {allProfiles.filter((p) => p.role === 'supervisor' || p.role === 'admin').sort(byFirstName).map((p) => (
                     <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>
                   ))}
                 </select>
@@ -867,16 +889,37 @@ export default function StaffRosterPage() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
-                <th className="text-left px-4 py-3 font-semibold text-gray-600">Name</th>
-                <th className="text-left px-4 py-3 font-semibold text-gray-600 hidden md:table-cell">Title</th>
-                <th className="text-left px-4 py-3 font-semibold text-gray-600 hidden lg:table-cell">Dept</th>
-                <th className="text-left px-4 py-3 font-semibold text-gray-600 hidden lg:table-cell">Supervisor(s)</th>
-                <th className="text-right px-4 py-3 font-semibold text-gray-600">PD Hrs</th>
-                <th className="text-center px-4 py-3 font-semibold text-gray-600">Access</th>
+                {([
+                  ['name', 'Name', 'text-left', ''],
+                  ['title', 'Title', 'text-left', 'hidden md:table-cell'],
+                  ['department', 'Dept', 'text-left', 'hidden lg:table-cell'],
+                  ['supervisors', 'Supervisor(s)', 'text-left', 'hidden lg:table-cell'],
+                  ['pdHours', 'PD Hrs', 'text-right', ''],
+                  ['role', 'Access', 'text-center', ''],
+                ] as const).map(([key, label, align, hide]) => (
+                  <th key={key} className={clsx('px-4 py-3 font-semibold text-gray-600', align, hide)}>
+                    <button
+                      type="button"
+                      onClick={() => toggleSort(key)}
+                      className={clsx(
+                        'inline-flex items-center gap-1 hover:text-navy-800 transition-colors select-none',
+                        align === 'text-right' && 'flex-row-reverse',
+                        align === 'text-center' && 'mx-auto',
+                        sortKey === key && 'text-navy-800'
+                      )}
+                      aria-label={`Sort by ${label}`}
+                    >
+                      {label}
+                      <span className="text-[10px] w-2 inline-block">
+                        {sortKey === key ? (sortDir === 'asc' ? '▲' : '▼') : ''}
+                      </span>
+                    </button>
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {filtered.map((s) => (
+              {sorted.map((s) => (
                 <tr
                   key={s.id}
                   className="hover:bg-gray-50 transition-colors cursor-pointer"

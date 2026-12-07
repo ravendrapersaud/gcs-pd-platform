@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import clsx from 'clsx'
 import { createClient } from '@/lib/supabase/client'
+import { byFirstName } from '@/lib/people'
 import type {
   Cohort, CohortMember, CohortSession, CohortTask, CohortSlot, CohortSlotSignup, Profile,
 } from '@/lib/types'
@@ -269,8 +270,15 @@ export default function CohortDetailPage() {
   if (loading) return <div className="card h-64 animate-pulse bg-gray-100" />
   if (!cohort) return <div className="card p-6 text-sm text-gray-600">Cohort not found.</div>
 
-  const roleMembers = members.filter((m) => m.member_role === 'member')
-  const facilitators = members.filter((m) => m.member_role === 'facilitator')
+  // Order cohort members alphabetically (first name) wherever they're listed or
+  // picked, so the roster and the host dropdown read A–Z.
+  const byMemberName = (a: CohortMember, b: CohortMember) =>
+    byFirstName(
+      profById(a.user_id) ?? { first_name: '', last_name: '' },
+      profById(b.user_id) ?? { first_name: '', last_name: '' }
+    )
+  const roleMembers = members.filter((m) => m.member_role === 'member').sort(byMemberName)
+  const facilitators = members.filter((m) => m.member_role === 'facilitator').sort(byMemberName)
   const signupsBySlot = (slotId: string) => signups.filter((s) => s.slot_id === slotId)
 
   return (
@@ -516,7 +524,7 @@ export default function CohortDetailPage() {
                 <label className="label">Host</label>
                 <select className="input" value={slotForm.host_id} onChange={(e) => setSlotForm({ ...slotForm, host_id: e.target.value })}>
                   <option value="">Me</option>
-                  {members.map((m) => <option key={m.user_id} value={m.user_id}>{nameOf(profById(m.user_id))}</option>)}
+                  {[...members].sort(byMemberName).map((m) => <option key={m.user_id} value={m.user_id}>{nameOf(profById(m.user_id))}</option>)}
                 </select>
               </div>
               <div><label className="label">Date</label><input type="date" className="input" value={slotForm.slot_date} onChange={(e) => setSlotForm({ ...slotForm, slot_date: e.target.value })} /></div>

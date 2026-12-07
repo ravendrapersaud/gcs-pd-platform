@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient as createServerClient } from '@supabase/supabase-js'
+import { createClient as createServerClient, type SupabaseClient } from '@supabase/supabase-js'
 import Papa from 'papaparse'
 
 interface CsvRow {
@@ -22,6 +22,24 @@ interface ImportError {
 }
 
 const VALID_ROLES = ['staff', 'supervisor', 'admin']
+
+// Supabase admin has no "get user by email", so page through the user list to
+// find an existing auth login's id. Used to HEAL orphans: an auth user whose
+// profile insert failed on a prior import. Schools are small, so this is one
+// page in practice; the loop just guards against a larger directory.
+async function findAuthUserId(
+  admin: SupabaseClient,
+  email: string
+): Promise<string | null> {
+  for (let page = 1; page <= 20; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 })
+    if (error || !data?.users?.length) break
+    const hit = data.users.find((u) => (u.email ?? '').toLowerCase() === email)
+    if (hit) return hit.id
+    if (data.users.length < 1000) break
+  }
+  return null
+}
 
 export async function POST(request: NextRequest) {
   // Use service-role client to bypass RLS for user creation
@@ -141,6 +159,18 @@ export async function POST(request: NextRequest) {
         continue
       }
 
+      const profilePayload = {
+        email,
+        first_name: firstName,
+        last_name: lastName,
+        role,
+        title: row.title?.trim() || null,
+        division: row.division?.trim() || null,
+        department: row.department?.trim() || null,
+        employee_id: row.employee_id?.trim() || null,
+        employee_type: employeeType,
+      }
+
       // Create auth user with a random password (they will use Google SSO in practice)
       const tempPassword = `TempPW-${Math.random().toString(36).slice(2, 10)}!`
       const { data: newUser, error: createErr } = await supabaseAdmin.auth.admin.createUser({
@@ -154,6 +184,24 @@ export async function POST(request: NextRequest) {
 
       if (createErr) {
         if (createErr.message.includes('already') || createErr.message.includes('exists')) {
+          // The auth login already exists but (per the check above) has no
+          // profile — an ORPHAN from an earlier import whose profile insert
+          // failed. Heal it by creating the missing profile, instead of
+          // skipping forever: the dup-check only sees `profiles`, so a plain
+          // re-import could never fix an orphaned login (this is why
+          // lperry@ never appeared in the roster).
+          const existingId = await findAuthUserId(supabaseAdmin, email)
+          if (existingId) {
+            const { error: healErr } = await supabaseAdmin
+              .from('profiles')
+              .insert({ id: existingId, ...profilePayload })
+            if (healErr) {
+              errors.push({ row: rowNum, email, error: `Profile heal failed: ${healErr.message}` })
+            } else {
+              created++
+            }
+            continue
+          }
           skipped++
           continue
         }
@@ -169,15 +217,7 @@ export async function POST(request: NextRequest) {
       // Insert profile
       const { error: profileErr } = await supabaseAdmin.from('profiles').insert({
         id: newUser.user.id,
-        email,
-        first_name: firstName,
-        last_name: lastName,
-        role,
-        title: row.title?.trim() || null,
-        division: row.division?.trim() || null,
-        department: row.department?.trim() || null,
-        employee_id: row.employee_id?.trim() || null,
-        employee_type: employeeType,
+        ...profilePayload,
       })
 
       if (profileErr) {
