@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { scrapeSource, type ScrapedEvent } from '@/lib/eventScrape'
 import { sendReviewDigest, type DigestEvent } from '@/lib/email'
 import type { EventSource } from '@/lib/types'
+import { reviewCutoffISO } from '@/lib/eventReview'
 
 export const maxDuration = 300 // scraping several sites can take a while
 
@@ -111,8 +112,12 @@ export async function POST(request: NextRequest) {
   }
 
   // Notify approvers if anything new landed in the review queue, so it gets seen.
+  // Imported events starting in fewer than REVIEW_LEAD_DAYS days are left out
+  // of the digest and the pending count, matching the review queue.
+  const cutoff = reviewCutoffISO()
+  const digestEvents = newEvents.filter((e) => e.start_date >= cutoff)
   let digestStatus: string | null = null
-  if (newEvents.length > 0) {
+  if (digestEvents.length > 0) {
     const { data: approvers } = await admin
       .from('profiles')
       .select('email')
@@ -122,8 +127,9 @@ export async function POST(request: NextRequest) {
       .from('pd_events')
       .select('id', { count: 'exact', head: true })
       .eq('status', 'pending')
+      .or(`is_auto.eq.false,is_auto.is.null,start_date.gte.${cutoff}`)
 
-    const digest = await sendReviewDigest(approvers ?? [], newEvents, totalPending ?? newEvents.length)
+    const digest = await sendReviewDigest(approvers ?? [], digestEvents, totalPending ?? digestEvents.length)
     digestStatus = digest.status
 
     const { error: logErr } = await admin.from('email_log').insert({

@@ -7,6 +7,7 @@ import type { PdEvent } from '@/lib/types'
 import { EVENT_TYPES } from '@/lib/taxonomy'
 import { termsFor, type TaxonomyTerm } from '@/lib/taxonomyDb'
 import clsx from 'clsx'
+import { REVIEW_LEAD_DAYS, inReviewWindow, reviewCutoffISO } from '@/lib/eventReview'
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -112,7 +113,12 @@ export default function CalendarPage() {
   // Scraped events arrive as 'pending' and only show on the public calendar once
   // an admin approves them. Everyone sees published; admins also get the queue.
   const publishedEvents = events.filter((e) => (e.status ?? 'published') === 'published')
-  const pendingEvents = events.filter((e) => e.status === 'pending')
+  // Imported events starting in fewer than REVIEW_LEAD_DAYS days are left out
+  // of the queue (too soon to register); hand-submitted ones always show.
+  const reviewCutoff = reviewCutoffISO()
+  const allPending = events.filter((e) => e.status === 'pending')
+  const pendingEvents = allPending.filter((e) => inReviewWindow(e, reviewCutoff))
+  const tooSoonCount = allPending.length - pendingEvents.length
 
   const reviewEvent = async (id: string, status: 'published' | 'rejected') => {
     const { error } = await supabase.from('pd_events').update({ status }).eq('id', id).select('id')
@@ -442,6 +448,11 @@ export default function CalendarPage() {
               Imported events to review <span className="badge badge-yellow ml-1">{pendingEvents.length}</span>
             </h3>
             <p className="text-sm text-gray-500">Pulled from your sources. Approve to publish to the calendar, or dismiss.</p>
+            {tooSoonCount > 0 && (
+              <p className="text-xs text-gray-400 mt-1">
+                {tooSoonCount} imported event{tooSoonCount === 1 ? '' : 's'} starting in fewer than {REVIEW_LEAD_DAYS} days {tooSoonCount === 1 ? 'is' : 'are'} not shown.
+              </p>
+            )}
           </div>
           <div className="space-y-2">
             {pendingEvents.map((e) => (
