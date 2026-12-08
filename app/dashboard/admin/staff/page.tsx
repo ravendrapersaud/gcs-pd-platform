@@ -27,6 +27,12 @@ const EXPORT_COLUMNS = [
   'primary_supervisor_email', 'secondary_supervisor_email',
 ] as const
 
+// The Head of School sits at the top of the org chart, so having no supervisor
+// is correct for that role — not a data gap. Exact-title match on purpose, so
+// adjacent titles ("Assistant Head of School", "… to the Head of School") still
+// require a supervisor.
+const isTopOfOrg = (s: StaffRow) => (s.title ?? '').trim().toLowerCase() === 'head of school'
+
 // Fields that make a roster profile "complete", each with a short chip label.
 // Drives the "Needs data" filter and the per-row missing-field chips so admins
 // can find and fill gaps without opening every profile.
@@ -35,7 +41,7 @@ const REQUIRED_FIELDS: { label: string; missing: (s: StaffRow) => boolean }[] = 
   { label: 'division', missing: (s) => !s.division },
   { label: 'dept', missing: (s) => !s.department },
   { label: 'hire date', missing: (s) => !s.hire_year },
-  { label: 'supervisor', missing: (s) => s.supervisors === '—' },
+  { label: 'supervisor', missing: (s) => s.supervisors === '—' && !isTopOfOrg(s) },
 ]
 const missingFields = (s: StaffRow) => REQUIRED_FIELDS.filter((f) => f.missing(s)).map((f) => f.label)
 
