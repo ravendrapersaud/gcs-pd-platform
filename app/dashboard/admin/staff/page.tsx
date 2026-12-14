@@ -68,7 +68,11 @@ export default function StaffRosterPage() {
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [allProfiles, setAllProfiles] = useState<Profile[]>([])
-  const [supervisorId, setSupervisorId] = useState('')
+  // Supervisor editing in the drawer: one primary + any number of additional
+  // (co-)supervisors. Seeded from the person's assignments when the drawer opens.
+  const [primarySupId, setPrimarySupId] = useState('')
+  const [extraSupIds, setExtraSupIds] = useState<string[]>([])
+  const [assignmentsRaw, setAssignmentsRaw] = useState<{ staff_id: string; supervisor_id: string; is_primary: boolean }[]>([])
   // Click-to-sort on the roster table. Default: Name A–Z (by first name, to
   // match the people-pickers). Clicking a header toggles asc/desc.
   const [sortKey, setSortKey] = useState<'name' | 'title' | 'department' | 'supervisors' | 'pdHours' | 'role'>('name')
@@ -145,6 +149,9 @@ export default function StaffRosterPage() {
 
     setStaff(rows)
     setAllProfiles((profiles ?? []) as Profile[])
+    setAssignmentsRaw((assignments ?? []).map((a) => ({
+      staff_id: a.staff_id, supervisor_id: a.supervisor_id, is_primary: a.is_primary,
+    })))
     setLoading(false)
   }, [])
 
@@ -265,7 +272,9 @@ export default function StaffRosterPage() {
       track: row.track ?? '',
     })
     setAllotmentInput(row.pd_allotment === null || row.pd_allotment === undefined ? '' : String(row.pd_allotment))
-    setSupervisorId('')
+    const mine = assignmentsRaw.filter((a) => a.staff_id === row.id)
+    setPrimarySupId(mine.find((a) => a.is_primary)?.supervisor_id ?? '')
+    setExtraSupIds(mine.filter((a) => !a.is_primary).map((a) => a.supervisor_id))
     setSaveError(null)
   }
 
@@ -375,16 +384,48 @@ export default function StaffRosterPage() {
       return
     }
 
-    if (supervisorId) {
-      const { error: supErr } = await supabase.from('supervisor_assignments').upsert({
-        staff_id: selected.id,
-        supervisor_id: supervisorId,
-        is_primary: true,
-      }, { onConflict: 'staff_id,supervisor_id' })
-      if (supErr) {
-        setSaveError(`Profile saved, but supervisor assignment failed: ${supErr.message}`)
-        setSaving(false)
-        return
+    // ── Reconcile supervisor assignments: exactly one primary + any number of
+    //    additional (co-)supervisors. Every surviving row is written with an
+    //    explicit is_primary, so the old "two primaries" state can't occur.
+    {
+      const desiredPrimary = primarySupId || null
+      const desiredExtras = extraSupIds.filter((id) => id && id !== desiredPrimary)
+      const desiredIds = new Set<string>([...(desiredPrimary ? [desiredPrimary] : []), ...desiredExtras])
+
+      const { data: current } = await supabase
+        .from('supervisor_assignments')
+        .select('supervisor_id')
+        .eq('staff_id', selected.id)
+
+      const toDelete = (current ?? [])
+        .map((a) => a.supervisor_id)
+        .filter((id) => !desiredIds.has(id))
+      if (toDelete.length > 0) {
+        const { error: delErr } = await supabase
+          .from('supervisor_assignments')
+          .delete()
+          .eq('staff_id', selected.id)
+          .in('supervisor_id', toDelete)
+        if (delErr) {
+          setSaveError(`Profile saved, but removing a supervisor failed: ${delErr.message}`)
+          setSaving(false)
+          return
+        }
+      }
+
+      const upserts = [
+        ...(desiredPrimary ? [{ staff_id: selected.id, supervisor_id: desiredPrimary, is_primary: true }] : []),
+        ...desiredExtras.map((id) => ({ staff_id: selected.id, supervisor_id: id, is_primary: false })),
+      ]
+      if (upserts.length > 0) {
+        const { error: supErr } = await supabase
+          .from('supervisor_assignments')
+          .upsert(upserts, { onConflict: 'staff_id,supervisor_id' })
+        if (supErr) {
+          setSaveError(`Profile saved, but a supervisor assignment failed: ${supErr.message}`)
+          setSaving(false)
+          return
+        }
       }
     }
 
@@ -646,21 +687,54 @@ export default function StaffRosterPage() {
                 </div>
               )}
               <div>
-                <label className="label">Set Primary Supervisor</label>
-                <select className="input" value={supervisorId} onChange={(e) => setSupervisorId(e.target.value)}>
-                  <option value="">Keep existing</option>
+                <label className="label">Primary supervisor</label>
+                <select className="input" value={primarySupId} onChange={(e) => setPrimarySupId(e.target.value)}>
+                  <option value="">None</option>
                   {allProfiles.filter((p) => p.id !== selected.id && (p.role === 'supervisor' || p.role === 'admin')).sort(byFirstName).map((p) => (
                     <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>
                   ))}
                 </select>
               </div>
+              <div>
+                <label className="label">Additional supervisors</label>
+                {extraSupIds.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {extraSupIds.map((id) => {
+                      const p = allProfiles.find((x) => x.id === id)
+                      return (
+                        <span key={id} className="inline-flex items-center gap-1 bg-navy-50 text-navy-800 text-xs font-medium rounded-full pl-2.5 pr-1 py-1">
+                          {p ? `${p.first_name} ${p.last_name}` : 'Unknown'}
+                          <button
+                            type="button"
+                            onClick={() => setExtraSupIds(extraSupIds.filter((x) => x !== id))}
+                            className="w-4 h-4 flex items-center justify-center rounded-full hover:bg-navy-200 text-navy-700"
+                            aria-label={`Remove ${p ? p.first_name + ' ' + p.last_name : 'supervisor'}`}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      )
+                    })}
+                  </div>
+                )}
+                <select
+                  className="input"
+                  value=""
+                  onChange={(e) => { if (e.target.value) setExtraSupIds([...extraSupIds, e.target.value]) }}
+                >
+                  <option value="">+ Add a co-supervisor…</option>
+                  {allProfiles
+                    .filter((p) => p.id !== selected.id && p.id !== primarySupId && !extraSupIds.includes(p.id) && (p.role === 'supervisor' || p.role === 'admin'))
+                    .sort(byFirstName)
+                    .map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
+                </select>
+                <p className="text-xs text-gray-400 mt-1">
+                  Co-supervisors see and approve this person&rsquo;s funding requests, the same as the primary. Changes apply when you Save.
+                </p>
+              </div>
 
               {/* Read-only info */}
               <div className="bg-gray-50 rounded-lg p-4 text-sm space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Current supervisor(s):</span>
-                  <span className="text-gray-700 text-right">{selected.supervisors}</span>
-                </div>
                 <div className="flex justify-between">
                   <span className="text-gray-500">PD hours this year:</span>
                   <span className="font-bold text-navy-900">{selected.pdHours.toFixed(1)}h</span>

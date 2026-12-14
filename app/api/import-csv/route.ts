@@ -12,6 +12,8 @@ interface CsvRow {
   employee_id?: string
   employee_type?: string
   role?: string
+  primary_supervisor_email?: string
+  secondary_supervisor_email?: string
   [key: string]: string | undefined
 }
 
@@ -109,7 +111,60 @@ export async function POST(request: NextRequest) {
 
   let created = 0
   let skipped = 0
+  let supervisorsLinked = 0
   const errors: ImportError[] = []
+
+  // Map every known email → profile id, to resolve the supervisor-email columns.
+  // Updated as rows are created/healed, so a supervisor added earlier in the
+  // same file can still be referenced by a later row.
+  const emailToId = new Map<string, string>()
+  {
+    const { data: existingProfiles } = await supabaseAdmin.from('profiles').select('id, email')
+    for (const p of existingProfiles ?? []) {
+      if (p.email) emailToId.set(p.email.toLowerCase(), p.id)
+    }
+  }
+
+  // Link a person to their primary/secondary supervisor from the CSV columns.
+  // Non-fatal: a missing supervisor or a failed link is reported, not aborting
+  // the row. Applies to created, healed, and already-existing people, so a
+  // re-import can bulk-assign supervisors across the roster.
+  const linkSupervisors = async (staffId: string, r: CsvRow, rNum: number, rowEmail: string) => {
+    const primEmail = r.primary_supervisor_email?.trim().toLowerCase() || ''
+    const secRaw = r.secondary_supervisor_email?.trim().toLowerCase() || ''
+    const secEmail = secRaw && secRaw !== primEmail ? secRaw : ''
+    const link = async (supEmail: string, isPrimary: boolean) => {
+      if (!supEmail) return
+      const supId = emailToId.get(supEmail)
+      if (!supId) {
+        errors.push({ row: rNum, email: rowEmail, error: `${isPrimary ? 'Primary' : 'Secondary'} supervisor not found: ${supEmail}` })
+        return
+      }
+      if (supId === staffId) return
+      const { error } = await supabaseAdmin
+        .from('supervisor_assignments')
+        .upsert({ staff_id: staffId, supervisor_id: supId, is_primary: isPrimary }, { onConflict: 'staff_id,supervisor_id' })
+      if (error) {
+        errors.push({ row: rNum, email: rowEmail, error: `Supervisor link failed (${supEmail}): ${error.message}` })
+      } else {
+        supervisorsLinked++
+      }
+    }
+    await link(primEmail, true)
+    await link(secEmail, false)
+    // Keep exactly one primary: demote any other primary once a new one is set.
+    if (primEmail) {
+      const primId = emailToId.get(primEmail)
+      if (primId) {
+        await supabaseAdmin
+          .from('supervisor_assignments')
+          .update({ is_primary: false })
+          .eq('staff_id', staffId)
+          .eq('is_primary', true)
+          .neq('supervisor_id', primId)
+      }
+    }
+  }
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]
@@ -155,6 +210,7 @@ export async function POST(request: NextRequest) {
         .maybeSingle()
 
       if (existingUser) {
+        await linkSupervisors(existingUser.id, row, rowNum, email)
         skipped++
         continue
       }
@@ -198,7 +254,9 @@ export async function POST(request: NextRequest) {
             if (healErr) {
               errors.push({ row: rowNum, email, error: `Profile heal failed: ${healErr.message}` })
             } else {
+              emailToId.set(email, existingId)
               created++
+              await linkSupervisors(existingId, row, rowNum, email)
             }
             continue
           }
@@ -227,7 +285,9 @@ export async function POST(request: NextRequest) {
         continue
       }
 
+      emailToId.set(email, newUser.user.id)
       created++
+      await linkSupervisors(newUser.user.id, row, rowNum, email)
     } catch (err: unknown) {
       errors.push({
         row: rowNum,
@@ -237,5 +297,5 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ created, skipped, errors })
+  return NextResponse.json({ created, skipped, supervisorsLinked, errors })
 }

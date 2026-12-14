@@ -24,13 +24,14 @@ interface CsvRow {
 interface ImportResult {
   created: number
   skipped: number
+  supervisorsLinked?: number
   errors: { row: number; email: string; error: string }[]
 }
 
 const TEMPLATE_CSV = [
   'employee_id,first_name,last_name,email,title,division,department,employee_type,role,primary_supervisor_email,secondary_supervisor_email',
   'EMP-100,Jane,Smith,jsmith@gcschool.org,Math Teacher,High School,Mathematics,faculty,staff,kchaloner@gcschool.org,',
-  'EMP-101,Alex,Johnson,ajohnson@gcschool.org,Division Head,Middle School,Leadership,faculty,supervisor,kim@gcschool.org,',
+  'EMP-101,Alex,Johnson,ajohnson@gcschool.org,Division Head,Middle School,Leadership,faculty,supervisor,kchaloner@gcschool.org,',
   'EMP-102,Sam,Lee,slee@gcschool.org,IT Specialist,,Technology,staff,staff,ravendra@gcschool.org,',
 ].join('\n')
 
@@ -250,7 +251,7 @@ export default function ImportCsvPage() {
       {result && (
         <div className="card p-6 space-y-4">
           <h3 className="font-semibold text-gray-900">Import Results</h3>
-          <div className="grid grid-cols-2 gap-4">
+          <div className={`grid gap-4 ${result.supervisorsLinked ? 'grid-cols-3' : 'grid-cols-2'}`}>
             <div className="bg-green-50 rounded-lg p-4 text-center">
               <p className="text-3xl font-bold text-green-700">{result.created}</p>
               <p className="text-sm text-green-600 mt-1">Accounts Created</p>
@@ -259,6 +260,12 @@ export default function ImportCsvPage() {
               <p className="text-3xl font-bold text-yellow-700">{result.skipped}</p>
               <p className="text-sm text-yellow-600 mt-1">Skipped (existing)</p>
             </div>
+            {result.supervisorsLinked ? (
+              <div className="bg-navy-50 rounded-lg p-4 text-center">
+                <p className="text-3xl font-bold text-navy-800">{result.supervisorsLinked}</p>
+                <p className="text-sm text-navy-700 mt-1">Supervisors Linked</p>
+              </div>
+            ) : null}
           </div>
 
           {result.errors.length > 0 && (
