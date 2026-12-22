@@ -8,6 +8,7 @@ import { fundingAdminThreshold, resourceModerationOn } from '@/lib/appSettings'
 import { RESOURCE_TYPE_LABELS } from '@/lib/taxonomy'
 import { useTabParam } from '@/lib/useTabParam'
 import clsx from 'clsx'
+import FundingRequestDetails from '@/components/FundingRequestDetails'
 
 const APPROVAL_TABS = ['pending', 'decided', 'resources'] as const
 
@@ -302,8 +303,9 @@ export default function ApprovalsPage() {
                         )}
                       </div>
                       {r.description && (
-                        <p className="text-sm text-gray-500 mt-1">{r.description}</p>
+                        <p className="text-sm text-gray-500 mt-1 whitespace-pre-wrap">{r.description}</p>
                       )}
+                      <FundingRequestDetails r={r} />
                       <p className="text-xs text-gray-400 mt-1.5">
                         Submitted {fmtDate(r.created_at)}
                       </p>

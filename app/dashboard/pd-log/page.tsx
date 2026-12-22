@@ -8,6 +8,9 @@ import { DEFAULT_PD_HOURS_TARGET, pdHoursTarget, allowOverBalanceRequests, type 
 import { useTabParam } from '@/lib/useTabParam'
 import clsx from 'clsx'
 
+// Minimum length of the "how will this improve your role" answer.
+const ROLE_IMPACT_MIN_WORDS = 100
+
 // Shown at the top of the New Funding Request form. Edit the wording here.
 const FUNDING_INSTRUCTIONS = {
   visibility:
@@ -66,13 +69,22 @@ export default function PdLogPage() {
 
   // Funding form state
   const [showFundingForm, setShowFundingForm] = useState(false)
-  const [fundForm, setFundForm] = useState({
+  const emptyFundForm = () => ({
     title: '',
-    amount: '',
+    pd_type: '',
+    provider: '',
+    link_url: '',
     description: '',
+    event_dates: '',
+    cost_registration: '',
+    cost_travel: '',
+    goal_connection: '',
+    role_impact: '',
+    conflict_cleared: null as boolean | null,
     pd_activity_id: '',
     is_overseas_travel: false,
   })
+  const [fundForm, setFundForm] = useState(emptyFundForm)
   const [savingFund, setSavingFund] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -169,19 +181,36 @@ export default function PdLogPage() {
       setFormError(`This request exceeds your remaining balance of ${formatUSD(remainingFunds)}.`)
       return
     }
+    if (roleImpactWords < ROLE_IMPACT_MIN_WORDS) {
+      setFormError(`Please write at least ${ROLE_IMPACT_MIN_WORDS} words about how this PD will improve your ability to carry out your role (you have ${roleImpactWords}).`)
+      return
+    }
+    if (fundForm.conflict_cleared === null) {
+      setFormError('Please answer the question about conflicts with school responsibilities.')
+      return
+    }
     setSavingFund(true)
     setFormError(null)
     const { error } = await supabase.from('funding_requests').insert({
       user_id: userId,
-      title: fundForm.title,
-      amount: parseFloat(fundForm.amount),
-      description: fundForm.description || null,
+      title: fundForm.title.trim(),
+      amount: requestAmount,
+      description: fundForm.description.trim(),
+      pd_type: fundForm.pd_type.trim(),
+      provider: fundForm.provider.trim(),
+      link_url: fundForm.link_url.trim(),
+      event_dates: fundForm.event_dates.trim(),
+      cost_registration: costRegistration,
+      cost_travel: costTravel,
+      goal_connection: fundForm.goal_connection.trim(),
+      role_impact: fundForm.role_impact.trim(),
+      conflict_cleared: fundForm.conflict_cleared,
       pd_activity_id: fundForm.pd_activity_id || null,
       is_overseas_travel: fundForm.is_overseas_travel,
     })
     if (error) setFormError(error.message)
     else {
-      setFundForm({ title: '', amount: '', description: '', pd_activity_id: '', is_overseas_travel: false })
+      setFundForm(emptyFundForm())
       setShowFundingForm(false)
       load()
     }
@@ -213,7 +242,13 @@ export default function PdLogPage() {
 
   // Over-balance rule: when the admin setting is off, block requests
   // that exceed the requester's remaining funds.
-  const requestAmount = parseFloat(fundForm.amount)
+  const roleImpactWords = fundForm.role_impact.trim().split(/\s+/).filter(Boolean).length
+
+  // Amount requested = estimated registration + travel (travel may be 0).
+  const costRegistration = parseFloat(fundForm.cost_registration)
+  const costTravel = parseFloat(fundForm.cost_travel)
+  const requestAmount =
+    (Number.isFinite(costRegistration) ? costRegistration : 0) + (Number.isFinite(costTravel) ? costTravel : 0)
   const exceedsBalance =
     !allowOverBalance && Number.isFinite(requestAmount) && requestAmount > remainingFunds
 
@@ -434,57 +469,99 @@ export default function PdLogPage() {
               {formError && <p className="text-red-600 text-sm mb-3">{formError}</p>}
               <form onSubmit={handleFundingRequest} className="space-y-4">
                 <div>
-                  <label className="label">Title <span className="text-red-500">*</span></label>
-                  <input
-                    required
-                    className="input"
-                    placeholder="e.g. ASCD Annual Conference 2025"
-                    value={fundForm.title}
-                    onChange={(e) => setFundForm({ ...fundForm, title: e.target.value })}
-                  />
+                  <label className="label" htmlFor="fr-title">Activity Title <span className="text-red-500">*</span></label>
+                  <input id="fr-title" required className="input"
+                    placeholder="e.g. workshop name, course name, book title, conference title, etc."
+                    value={fundForm.title} onChange={(e) => setFundForm({ ...fundForm, title: e.target.value })} />
                 </div>
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="label">Amount ($) <span className="text-red-500">*</span></label>
-                    <input
-                      required
-                      type="number"
-                      step="0.01"
-                      min="0.01"
-                      className="input"
-                      placeholder="e.g. 850.00"
-                      value={fundForm.amount}
-                      onChange={(e) => setFundForm({ ...fundForm, amount: e.target.value })}
-                    />
-                    {exceedsBalance && (
-                      <p className="text-red-600 text-xs mt-1 font-medium">
-                        Exceeds your remaining balance of {formatUSD(remainingFunds)}
-                      </p>
-                    )}
+                    <label className="label" htmlFor="fr-type">Type of PD <span className="text-red-500">*</span></label>
+                    <input id="fr-type" required className="input" placeholder="workshop, conference, course, institute, etc."
+                      value={fundForm.pd_type} onChange={(e) => setFundForm({ ...fundForm, pd_type: e.target.value })} />
                   </div>
                   <div>
-                    <label className="label">Linked PD Activity</label>
-                    <select
-                      className="input"
-                      value={fundForm.pd_activity_id}
-                      onChange={(e) => setFundForm({ ...fundForm, pd_activity_id: e.target.value })}
-                    >
-                      <option value="">None</option>
-                      {activities.map((a) => (
-                        <option key={a.id} value={a.id}>{a.title}</option>
-                      ))}
-                    </select>
+                    <label className="label" htmlFor="fr-provider">Provider / Organization <span className="text-red-500">*</span></label>
+                    <input id="fr-provider" required className="input"
+                      value={fundForm.provider} onChange={(e) => setFundForm({ ...fundForm, provider: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor="fr-link">Link or Website <span className="text-red-500">*</span></label>
+                    <input id="fr-link" required className="input" placeholder="https://…"
+                      value={fundForm.link_url} onChange={(e) => setFundForm({ ...fundForm, link_url: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor="fr-dates">Dates <span className="text-red-500">*</span></label>
+                    <input id="fr-dates" required className="input" placeholder="Start and finish, if appropriate — e.g. March 12–14, 2027"
+                      value={fundForm.event_dates} onChange={(e) => setFundForm({ ...fundForm, event_dates: e.target.value })} />
                   </div>
                 </div>
                 <div>
-                  <label className="label">Description</label>
-                  <textarea
-                    rows={3}
-                    className="input resize-none"
-                    placeholder="Justification for this funding request…"
-                    value={fundForm.description}
-                    onChange={(e) => setFundForm({ ...fundForm, description: e.target.value })}
-                  />
+                  <label className="label" htmlFor="fr-desc">Description <span className="text-red-500">*</span></label>
+                  <textarea id="fr-desc" required rows={3} className="input resize-y"
+                    value={fundForm.description} onChange={(e) => setFundForm({ ...fundForm, description: e.target.value })} />
+                </div>
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="label" htmlFor="fr-reg">Estimated Cost of Registration ($) <span className="text-red-500">*</span></label>
+                    <input id="fr-reg" required type="number" step="0.01" min="0" className="input" placeholder="e.g. 650.00"
+                      value={fundForm.cost_registration} onChange={(e) => setFundForm({ ...fundForm, cost_registration: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor="fr-travel">Estimated Cost of Travel and Accommodations, if applicable ($) <span className="text-red-500">*</span></label>
+                    <input id="fr-travel" required type="number" step="0.01" min="0" className="input" placeholder="Enter 0 if none"
+                      value={fundForm.cost_travel} onChange={(e) => setFundForm({ ...fundForm, cost_travel: e.target.value })} />
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg bg-gray-50 border border-gray-200 px-4 py-2 text-sm">
+                  <span className="text-gray-600">Total requested (registration + travel)</span>
+                  <span className="font-semibold text-navy-900">{formatUSD(requestAmount)}</span>
+                  {exceedsBalance && (
+                    <p className="basis-full text-red-600 text-xs font-medium">
+                      Exceeds your remaining balance of {formatUSD(remainingFunds)}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label className="label" htmlFor="fr-goals">How does this PD relate to your yearly goal or to our school goals? <span className="text-red-500">*</span></label>
+                  <textarea id="fr-goals" required rows={3} className="input resize-y"
+                    value={fundForm.goal_connection} onChange={(e) => setFundForm({ ...fundForm, goal_connection: e.target.value })} />
+                </div>
+                <div>
+                  <label className="label" htmlFor="fr-impact">
+                    Describe how carrying out this professional development experience will improve your ability to carry out
+                    your role at Grace in at least {ROLE_IMPACT_MIN_WORDS} words. <span className="text-red-500">*</span>
+                  </label>
+                  <textarea id="fr-impact" required rows={8} className="input resize-y"
+                    value={fundForm.role_impact} onChange={(e) => setFundForm({ ...fundForm, role_impact: e.target.value })} />
+                  <p className={clsx('text-xs mt-1', roleImpactWords >= ROLE_IMPACT_MIN_WORDS ? 'text-green-700' : 'text-gray-500')}>
+                    {roleImpactWords} / {ROLE_IMPACT_MIN_WORDS} words{roleImpactWords >= ROLE_IMPACT_MIN_WORDS ? ' ✓' : ''}
+                  </p>
+                </div>
+                <fieldset className="rounded-lg border border-gray-200 px-4 py-3">
+                  <legend className="label px-1">
+                    If this PD request conflicts with school responsibilities, teaching time, or takes place during our blackout
+                    period, have you contacted your division director or supervisor to approve this request yet? <span className="text-red-500">*</span>
+                  </legend>
+                  <div className="flex gap-6 mt-1">
+                    {[true, false].map((v) => (
+                      <label key={String(v)} className="flex items-center gap-2 text-sm text-gray-800">
+                        <input type="radio" name="fr-conflict" required checked={fundForm.conflict_cleared === v}
+                          onChange={() => setFundForm({ ...fundForm, conflict_cleared: v })} />
+                        {v ? 'Yes' : 'No'}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <div>
+                  <label className="label" htmlFor="fr-activity">Linked PD Activity</label>
+                  <select id="fr-activity" className="input" value={fundForm.pd_activity_id}
+                    onChange={(e) => setFundForm({ ...fundForm, pd_activity_id: e.target.value })}>
+                    <option value="">None</option>
+                    {activities.map((a) => (
+                      <option key={a.id} value={a.id}>{a.title}</option>
+                    ))}
+                  </select>
                 </div>
                 <div className="flex items-center justify-between gap-4 bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
                   <span className="text-sm font-medium text-gray-700" id="overseas-label">
@@ -515,7 +592,7 @@ export default function PdLogPage() {
                 </div>
                 <div className="flex gap-3">
                   <button type="button" onClick={() => setShowFundingForm(false)} className="btn-secondary flex-1">Cancel</button>
-                  <button type="submit" disabled={savingFund || exceedsBalance} className="btn-primary flex-1">
+                  <button type="submit" disabled={savingFund || exceedsBalance || requestAmount <= 0 || roleImpactWords < ROLE_IMPACT_MIN_WORDS} className="btn-primary flex-1">
                     {savingFund ? 'Submitting…' : 'Submit Request'}
                   </button>
                 </div>

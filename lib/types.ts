@@ -437,6 +437,17 @@ export interface FundingRequest {
   category?: string | null      // CostCategory in lib/funds.ts
   created_by?: string | null    // who entered the line (fund manager)
   admin_entered?: boolean
+  // Application answers (supabase/migration_funding_request_details.sql).
+  // title = Activity Title, description = Description, amount = total.
+  pd_type?: string | null
+  provider?: string | null
+  link_url?: string | null
+  event_dates?: string | null
+  cost_registration?: number | null
+  cost_travel?: number | null
+  goal_connection?: string | null
+  role_impact?: string | null
+  conflict_cleared?: boolean | null
   // joined
   user?: Profile
   reviewer?: Profile
