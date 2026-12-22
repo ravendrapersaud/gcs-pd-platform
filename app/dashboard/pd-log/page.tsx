@@ -8,6 +8,22 @@ import { DEFAULT_PD_HOURS_TARGET, pdHoursTarget, allowOverBalanceRequests, type 
 import { useTabParam } from '@/lib/useTabParam'
 import clsx from 'clsx'
 
+// Shown at the top of the New Funding Request form. Edit the wording here.
+const FUNDING_INSTRUCTIONS = {
+  visibility:
+    'Professional Development Applications are viewable by your supervisor, division director, the Dean of Faculty, ' +
+    'the Assistant Head of School, and the Head of School.',
+  guidelines: [
+    'All travel arrangements and accommodations must be made with the Assistant to the Dean of Faculty, Kelly McEnery. ' +
+      'Do not book travel on your own; you may not be reimbursed for the full cost. For PD requiring travel arrangements, ' +
+      'you must apply two weeks in advance of registration deadlines.',
+    'If your PD requires coverage, you must contact your division director and sub coordinator as soon as possible.',
+    'You do not need to record a Paycom absence when you are off campus for PD.',
+    'If you are applying for international travel or a self-study, you must submit additional materials (see below).',
+    'We will only support one residential conference per employee per year.',
+  ],
+}
+
 const PD_TABS = ['log', 'funding'] as const
 
 const PD_TYPES: PdType[] = [
@@ -405,6 +421,16 @@ export default function PdLogPage() {
           {showFundingForm && (
             <div className="card p-6">
               <h3 className="font-semibold text-gray-900 mb-4">New Funding Request</h3>
+
+              {/* Instructions shown before every request */}
+              <div className="mb-5 rounded-lg border border-navy-200 bg-navy-50 px-4 py-3 text-sm text-gray-800">
+                <p>{FUNDING_INSTRUCTIONS.visibility}</p>
+                <p className="font-semibold text-navy-900 mt-2">Follow these guidelines:</p>
+                <ol className="list-decimal pl-5 mt-1 space-y-1.5">
+                  {FUNDING_INSTRUCTIONS.guidelines.map((g, i) => <li key={i}>{g}</li>)}
+                </ol>
+              </div>
+
               {formError && <p className="text-red-600 text-sm mb-3">{formError}</p>}
               <form onSubmit={handleFundingRequest} className="space-y-4">
                 <div>
