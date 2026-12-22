@@ -14,6 +14,7 @@ interface CsvRow {
   role?: string
   primary_supervisor_email?: string
   secondary_supervisor_email?: string
+  department_head_email?: string
   [key: string]: string | undefined
 }
 
@@ -131,27 +132,39 @@ export async function POST(request: NextRequest) {
   // re-import can bulk-assign supervisors across the roster.
   const linkSupervisors = async (staffId: string, r: CsvRow, rNum: number, rowEmail: string) => {
     const primEmail = r.primary_supervisor_email?.trim().toLowerCase() || ''
+    const deptRaw = r.department_head_email?.trim().toLowerCase() || ''
     const secRaw = r.secondary_supervisor_email?.trim().toLowerCase() || ''
-    const secEmail = secRaw && secRaw !== primEmail ? secRaw : ''
-    const link = async (supEmail: string, isPrimary: boolean) => {
+    // De-dupe by role priority: primary > department head > secondary. A single
+    // person can only hold one designation, so drop lower-priority repeats.
+    const deptEmail = deptRaw && deptRaw !== primEmail ? deptRaw : ''
+    const secEmail = secRaw && secRaw !== primEmail && secRaw !== deptEmail ? secRaw : ''
+    const link = async (
+      supEmail: string,
+      flags: { is_primary: boolean; is_department_head: boolean },
+      label: string,
+    ) => {
       if (!supEmail) return
       const supId = emailToId.get(supEmail)
       if (!supId) {
-        errors.push({ row: rNum, email: rowEmail, error: `${isPrimary ? 'Primary' : 'Secondary'} supervisor not found: ${supEmail}` })
+        errors.push({ row: rNum, email: rowEmail, error: `${label} supervisor not found: ${supEmail}` })
         return
       }
       if (supId === staffId) return
       const { error } = await supabaseAdmin
         .from('supervisor_assignments')
-        .upsert({ staff_id: staffId, supervisor_id: supId, is_primary: isPrimary }, { onConflict: 'staff_id,supervisor_id' })
+        .upsert(
+          { staff_id: staffId, supervisor_id: supId, is_primary: flags.is_primary, is_department_head: flags.is_department_head },
+          { onConflict: 'staff_id,supervisor_id' },
+        )
       if (error) {
         errors.push({ row: rNum, email: rowEmail, error: `Supervisor link failed (${supEmail}): ${error.message}` })
       } else {
         supervisorsLinked++
       }
     }
-    await link(primEmail, true)
-    await link(secEmail, false)
+    await link(primEmail, { is_primary: true, is_department_head: false }, 'Primary')
+    await link(deptEmail, { is_primary: false, is_department_head: true }, 'Department-head')
+    await link(secEmail, { is_primary: false, is_department_head: false }, 'Secondary')
     // Keep exactly one primary: demote any other primary once a new one is set.
     if (primEmail) {
       const primId = emailToId.get(primEmail)
@@ -162,6 +175,18 @@ export async function POST(request: NextRequest) {
           .eq('staff_id', staffId)
           .eq('is_primary', true)
           .neq('supervisor_id', primId)
+      }
+    }
+    // Keep exactly one department head: demote any other once a new one is set.
+    if (deptEmail) {
+      const deptId = emailToId.get(deptEmail)
+      if (deptId) {
+        await supabaseAdmin
+          .from('supervisor_assignments')
+          .update({ is_department_head: false })
+          .eq('staff_id', staffId)
+          .eq('is_department_head', true)
+          .neq('supervisor_id', deptId)
       }
     }
   }

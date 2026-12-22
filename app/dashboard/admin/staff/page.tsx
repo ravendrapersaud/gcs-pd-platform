@@ -17,6 +17,7 @@ interface StaffRow extends Profile {
   supervisors: string
   primarySupEmail: string
   secondarySupEmail: string
+  deptHeadEmail: string
   pdHours: number
 }
 
@@ -24,7 +25,7 @@ interface StaffRow extends Profile {
 const EXPORT_COLUMNS = [
   'employee_id', 'first_name', 'last_name', 'email', 'title',
   'division', 'department', 'employee_type', 'role',
-  'primary_supervisor_email', 'secondary_supervisor_email',
+  'primary_supervisor_email', 'secondary_supervisor_email', 'department_head_email',
 ] as const
 
 // The Head of School sits at the top of the org chart, so having no supervisor
@@ -128,12 +129,14 @@ export default function StaffRosterPage() {
     const supervisorMap: Record<string, string[]> = {}
     const primaryEmailMap: Record<string, string> = {}
     const secondaryEmailMap: Record<string, string> = {}
+    const deptHeadEmailMap: Record<string, string> = {}
     for (const a of assignments ?? []) {
       const sup = a.supervisor as unknown as { first_name: string; last_name: string; email: string } | null
       if (!sup) continue
       const name = `${sup.first_name} ${sup.last_name}${a.is_primary ? ' (Primary)' : a.is_department_head ? ' (Dept Head)' : ''}`
       supervisorMap[a.staff_id] = [...(supervisorMap[a.staff_id] ?? []), name]
       if (a.is_primary) primaryEmailMap[a.staff_id] = sup.email
+      else if (a.is_department_head) deptHeadEmailMap[a.staff_id] = sup.email
       else secondaryEmailMap[a.staff_id] = sup.email
     }
 
@@ -142,6 +145,7 @@ export default function StaffRosterPage() {
       supervisors: (supervisorMap[p.id] ?? []).join(', ') || '—',
       primarySupEmail: primaryEmailMap[p.id] ?? '',
       secondarySupEmail: secondaryEmailMap[p.id] ?? '',
+      deptHeadEmail: deptHeadEmailMap[p.id] ?? '',
       pdHours: hoursMap[p.id] ?? 0,
     }))
 
@@ -220,6 +224,7 @@ export default function StaffRosterPage() {
       role: s.role ?? '',
       primary_supervisor_email: s.primarySupEmail ?? '',
       secondary_supervisor_email: s.secondarySupEmail ?? '',
+      department_head_email: s.deptHeadEmail ?? '',
     }))
 
   const downloadBlob = (blob: Blob, filename: string) => {

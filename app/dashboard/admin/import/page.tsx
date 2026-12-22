@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import { IconDownload, IconFileDrop } from '@/components/icons'
 
 const REQUIRED_FIELDS = ['email', 'first_name', 'last_name']
-const OPTIONAL_FIELDS = ['title', 'division', 'department', 'employee_id', 'employee_type', 'role', 'primary_supervisor_email', 'secondary_supervisor_email']
+const OPTIONAL_FIELDS = ['title', 'division', 'department', 'employee_id', 'employee_type', 'role', 'primary_supervisor_email', 'secondary_supervisor_email', 'department_head_email']
 
 interface CsvRow {
   email: string
@@ -29,10 +29,10 @@ interface ImportResult {
 }
 
 const TEMPLATE_CSV = [
-  'employee_id,first_name,last_name,email,title,division,department,employee_type,role,primary_supervisor_email,secondary_supervisor_email',
-  'EMP-100,Jane,Smith,jsmith@gcschool.org,Math Teacher,High School,Mathematics,faculty,staff,kchaloner@gcschool.org,',
-  'EMP-101,Alex,Johnson,ajohnson@gcschool.org,Division Head,Middle School,Leadership,faculty,supervisor,kchaloner@gcschool.org,',
-  'EMP-102,Sam,Lee,slee@gcschool.org,IT Specialist,,Technology,staff,staff,ravendra@gcschool.org,',
+  'employee_id,first_name,last_name,email,title,division,department,employee_type,role,primary_supervisor_email,secondary_supervisor_email,department_head_email',
+  'EMP-100,Jane,Smith,jsmith@gcschool.org,Math Teacher,High School,Mathematics,faculty,staff,kchaloner@gcschool.org,,mchair@gcschool.org',
+  'EMP-101,Alex,Johnson,ajohnson@gcschool.org,Division Head,Middle School,Leadership,faculty,supervisor,kchaloner@gcschool.org,,',
+  'EMP-102,Sam,Lee,slee@gcschool.org,IT Specialist,,Technology,staff,staff,rpersaud@gcschool.org,,',
 ].join('\n')
 
 export default function ImportCsvPage() {
