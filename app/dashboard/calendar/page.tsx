@@ -37,13 +37,71 @@ function fmtRange(start: string, end: string | null) {
   return `${s.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${e.toLocaleDateString('en-US', opts)}`
 }
 
-const eventTypeColor: Record<string, string> = {
-  Conference: 'badge-navy',
-  Workshop: 'badge-green',
-  Webinar: 'badge-yellow',
-  'Local Event': 'badge-gray',
-  'Certificate Program': 'badge-red',
+// One color per event type, used everywhere an event appears: the month-grid
+// boxes (chip), the legend (swatch), and the type badges in the lists.
+// Full class strings so Tailwind keeps them.
+const TYPE_STYLE: Record<string, { chip: string; swatch: string; badge: string }> = {
+  Conference: {
+    chip: 'bg-navy-100 text-navy-900 border-navy-700 hover:bg-navy-200',
+    swatch: 'bg-navy-700',
+    badge: 'bg-navy-100 text-navy-900',
+  },
+  Workshop: {
+    chip: 'bg-emerald-100 text-emerald-900 border-emerald-600 hover:bg-emerald-200',
+    swatch: 'bg-emerald-600',
+    badge: 'bg-emerald-100 text-emerald-900',
+  },
+  Webinar: {
+    chip: 'bg-amber-100 text-amber-900 border-amber-500 hover:bg-amber-200',
+    swatch: 'bg-amber-500',
+    badge: 'bg-amber-100 text-amber-900',
+  },
+  'Local Event': {
+    chip: 'bg-violet-100 text-violet-900 border-violet-600 hover:bg-violet-200',
+    swatch: 'bg-violet-600',
+    badge: 'bg-violet-100 text-violet-900',
+  },
+  'Certificate Program': {
+    chip: 'bg-rose-100 text-rose-900 border-rose-600 hover:bg-rose-200',
+    swatch: 'bg-rose-600',
+    badge: 'bg-rose-100 text-rose-900',
+  },
+  // Categories that arrive from PD Guide imports
+  'Course / Series': {
+    chip: 'bg-sky-100 text-sky-900 border-sky-600 hover:bg-sky-200',
+    swatch: 'bg-sky-600',
+    badge: 'bg-sky-100 text-sky-900',
+  },
+  'Fellowship / Cohort': {
+    chip: 'bg-fuchsia-100 text-fuchsia-900 border-fuchsia-600 hover:bg-fuchsia-200',
+    swatch: 'bg-fuchsia-600',
+    badge: 'bg-fuchsia-100 text-fuchsia-900',
+  },
+  Roundtable: {
+    chip: 'bg-orange-100 text-orange-900 border-orange-500 hover:bg-orange-200',
+    swatch: 'bg-orange-500',
+    badge: 'bg-orange-100 text-orange-900',
+  },
+  Institute: {
+    chip: 'bg-teal-100 text-teal-900 border-teal-600 hover:bg-teal-200',
+    swatch: 'bg-teal-600',
+    badge: 'bg-teal-100 text-teal-900',
+  },
+  Retreat: {
+    chip: 'bg-lime-100 text-lime-900 border-lime-600 hover:bg-lime-200',
+    swatch: 'bg-lime-600',
+    badge: 'bg-lime-100 text-lime-900',
+  },
 }
+const OTHER_STYLE = {
+  chip: 'bg-gray-100 text-gray-800 border-gray-400 hover:bg-gray-200',
+  swatch: 'bg-gray-400',
+  badge: 'bg-gray-100 text-gray-700',
+}
+const typeStyle = (t: string | null | undefined) => (t && TYPE_STYLE[t]) || OTHER_STYLE
+const eventTypeColor: Record<string, string> = Object.fromEntries(
+  Object.entries(TYPE_STYLE).map(([k, v]) => [k, v.badge])
+)
 
 export default function CalendarPage() {
   const supabase = createClient()
@@ -147,6 +205,15 @@ export default function CalendarPage() {
   })
 
   const filtersActive = Boolean(search.trim() || typeFilter || audienceFilter || dateFrom || dateTo)
+
+  // Legend: event types on the calendar, most common first; types without
+  // their own color and untyped events share the gray "Other / no type".
+  const typeCounts = new Map<string, number>()
+  for (const e of publishedEvents) {
+    if (e.event_type && TYPE_STYLE[e.event_type]) typeCounts.set(e.event_type, (typeCounts.get(e.event_type) ?? 0) + 1)
+  }
+  const legendTypes = Array.from(typeCounts.entries()).sort((a, b) => b[1] - a[1]).map(([t]) => t)
+  const hasUntyped = publishedEvents.some((e) => !e.event_type || !TYPE_STYLE[e.event_type])
 
   // ── Month grid math ────────────────────────────────────────
   const firstDay = new Date(viewYear, viewMonth, 1).getDay()
@@ -461,7 +528,7 @@ export default function CalendarPage() {
                   <div className="flex items-center gap-2">
                     <h4 className="font-medium text-sm text-gray-900 truncate">{e.title}</h4>
                     {e.event_type && (
-                      <span className={clsx('badge shrink-0', eventTypeColor[e.event_type] ?? 'badge-gray')}>{e.event_type}</span>
+                      <span className={clsx('badge shrink-0', eventTypeColor[e.event_type] ?? OTHER_STYLE.badge)}>{e.event_type}</span>
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-gray-500">
@@ -584,6 +651,33 @@ export default function CalendarPage() {
           </button>
         </div>
 
+        {/* Legend — the types on the calendar, most common first. Click one to
+            show only that type (click again to clear). */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mb-3 text-xs" aria-label="Event types">
+          {legendTypes.map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTypeFilter(typeFilter === t ? '' : t)}
+              aria-pressed={typeFilter === t}
+              className={clsx(
+                'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 transition-colors',
+                typeFilter === t ? 'bg-gray-100 ring-1 ring-gray-300 text-gray-900 font-semibold' : 'text-gray-600 hover:bg-gray-50',
+                typeFilter && typeFilter !== t && 'opacity-50'
+              )}
+            >
+              <span className={clsx('w-3 h-3 rounded-sm', typeStyle(t).swatch)} />
+              {t}
+            </button>
+          ))}
+          {hasUntyped && (
+            <span className="inline-flex items-center gap-1.5 text-gray-500 px-2">
+              <span className={clsx('w-3 h-3 rounded-sm', OTHER_STYLE.swatch)} />
+              Other / no type
+            </span>
+          )}
+        </div>
+
         <div className="grid grid-cols-7 gap-1">
           {WEEKDAYS.map((wd) => (
             <div key={wd} className="text-center text-[10px] font-semibold uppercase tracking-wide text-gray-400 py-1">
@@ -617,8 +711,11 @@ export default function CalendarPage() {
                           href={e.url ?? undefined}
                           target={e.url ? '_blank' : undefined}
                           rel="noopener noreferrer"
-                          title={e.title}
-                          className="block truncate text-[10px] leading-tight px-1 py-0.5 rounded bg-navy-100 text-navy-800 hover:bg-navy-200"
+                          title={e.event_type ? `${e.title} — ${e.event_type}` : e.title}
+                          className={clsx(
+                            'block truncate text-[10px] leading-tight pl-1 pr-1 py-0.5 rounded-sm border-l-[3px] font-medium',
+                            typeStyle(e.event_type).chip
+                          )}
                         >
                           {e.title}
                         </a>
@@ -673,7 +770,7 @@ export default function CalendarPage() {
                     <div className="flex items-start justify-between gap-2">
                       <h4 className="font-semibold text-gray-900 text-sm leading-snug">{e.title}</h4>
                       {e.event_type && (
-                        <span className={clsx('badge shrink-0', eventTypeColor[e.event_type] ?? 'badge-gray')}>
+                        <span className={clsx('badge shrink-0', eventTypeColor[e.event_type] ?? OTHER_STYLE.badge)}>
                           {e.event_type}
                         </span>
                       )}
@@ -738,7 +835,7 @@ export default function CalendarPage() {
                     <li key={e.id} className="rounded-lg border border-gray-100 p-3">
                       <div className="flex items-start justify-between gap-2">
                         <p className="text-sm font-medium text-gray-900">{e.title}</p>
-                        {e.event_type && <span className={clsx('badge shrink-0', eventTypeColor[e.event_type] ?? 'badge-gray')}>{e.event_type}</span>}
+                        {e.event_type && <span className={clsx('badge shrink-0', eventTypeColor[e.event_type] ?? OTHER_STYLE.badge)}>{e.event_type}</span>}
                       </div>
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-xs text-gray-500">
                         <span>{fmtRange(e.start_date, e.end_date)}</span>
