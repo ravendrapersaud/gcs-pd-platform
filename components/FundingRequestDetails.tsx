@@ -17,6 +17,9 @@ export default function FundingRequestDetails({ r }: { r: FundingRequest }) {
   if (r.cost_travel != null) rows.push(['Travel & accommodations (est.)', formatUSD(Number(r.cost_travel))])
   if (r.goal_connection) rows.push(['Connection to goals', <span key="g" className="whitespace-pre-wrap">{r.goal_connection}</span>])
   if (r.role_impact) rows.push(['How it improves their role at Grace', <span key="ri" className="whitespace-pre-wrap">{r.role_impact}</span>])
+  if (r.self_study_notes) rows.push(['Self-guided / independent study', <span key="ss" className="whitespace-pre-wrap">{r.self_study_notes}</span>])
+  if (r.international_answers) rows.push(['International PD answers', <span key="ia" className="whitespace-pre-wrap">{r.international_answers}</span>])
+  if (r.additional_notes) rows.push(['Additional notes', <span key="an" className="whitespace-pre-wrap">{r.additional_notes}</span>])
   if (r.conflict_cleared != null) {
     rows.push([
       'Conflicts cleared with director/supervisor',

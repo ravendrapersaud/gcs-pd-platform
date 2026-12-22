@@ -447,6 +447,9 @@ export interface FundingRequest {
   cost_travel?: number | null
   goal_connection?: string | null
   role_impact?: string | null
+  self_study_notes?: string | null
+  international_answers?: string | null
+  additional_notes?: string | null
   conflict_cleared?: boolean | null
   // joined
   user?: Profile

@@ -11,6 +11,21 @@ import clsx from 'clsx'
 // Minimum length of the "how will this improve your role" answer.
 const ROLE_IMPACT_MIN_WORDS = 100
 
+// Additional materials (guideline 4): self-guided study and international PD.
+const SELF_STUDY_REQUIREMENTS = [
+  'Within the $3100 Allocated budget',
+  'A proposal of 500-800 words with a statement for purpose and proposed outcomes that is directly related to building the curricular and programmatic needs of Grace Church School',
+  'A location, archive, university, or institutional partnership that directly relates to education in your field of study, and with which you can document your work formally or informally.',
+  'A budget proposal',
+  'Endorsement from your Department Chair and Division Head',
+  'A commitment to report back to your colleagues and supervisors about your work and its future impact.',
+]
+const INTERNATIONAL_QUESTIONS = [
+  'Is this an opportunity that would not be offered in a location closer to Grace Church School within a reasonable time frame?',
+  'Is this an opportunity that is long enough to justify the costs of a flight and accommodations? (For example, a one week summer course, vs. a one day workshop)',
+  'Is this an opportunity that will directly and immediately support your curriculum, program, or colleagues? How?',
+]
+
 // Shown at the top of the New Funding Request form. Edit the wording here.
 const FUNDING_INSTRUCTIONS = {
   visibility:
@@ -80,6 +95,9 @@ export default function PdLogPage() {
     cost_travel: '',
     goal_connection: '',
     role_impact: '',
+    self_study_notes: '',
+    international_answers: '',
+    additional_notes: '',
     conflict_cleared: null as boolean | null,
     pd_activity_id: '',
     is_overseas_travel: false,
@@ -185,6 +203,10 @@ export default function PdLogPage() {
       setFormError(`Please write at least ${ROLE_IMPACT_MIN_WORDS} words about how this PD will improve your ability to carry out your role (you have ${roleImpactWords}).`)
       return
     }
+    if (fundForm.is_overseas_travel && !fundForm.international_answers.trim()) {
+      setFormError('Please answer the international PD questions, since this is a request to travel overseas.')
+      return
+    }
     if (fundForm.conflict_cleared === null) {
       setFormError('Please answer the question about conflicts with school responsibilities.')
       return
@@ -204,6 +226,9 @@ export default function PdLogPage() {
       cost_travel: costTravel,
       goal_connection: fundForm.goal_connection.trim(),
       role_impact: fundForm.role_impact.trim(),
+      self_study_notes: fundForm.self_study_notes.trim() || null,
+      international_answers: fundForm.international_answers.trim() || null,
+      additional_notes: fundForm.additional_notes.trim() || null,
       conflict_cleared: fundForm.conflict_cleared,
       pd_activity_id: fundForm.pd_activity_id || null,
       is_overseas_travel: fundForm.is_overseas_travel,
@@ -589,6 +614,42 @@ export default function PdLogPage() {
                     </button>
                     <span className={clsx('text-xs font-semibold', fundForm.is_overseas_travel ? 'text-navy-900' : 'text-gray-400')}>Yes</span>
                   </div>
+                </div>
+                <div className="pt-2 border-t border-gray-100">
+                  <h4 className="font-semibold text-gray-900">Additional materials</h4>
+                  <p className="text-xs text-gray-500">Only if your request is a self-guided study or international PD.</p>
+                </div>
+                <div>
+                  <label className="label" htmlFor="fr-selfstudy">
+                    Is this PD a self-guided or independent study? If so, please review these requirements and submit a proposal
+                    to your division head and the Dean of Faculty.
+                  </label>
+                  <p className="text-sm font-medium text-gray-700 mt-1">Requirements:</p>
+                  <ol className="list-decimal pl-5 text-sm text-gray-700 space-y-0.5 mb-2">
+                    {SELF_STUDY_REQUIREMENTS.map((r, i) => <li key={i}>{r}</li>)}
+                  </ol>
+                  <textarea id="fr-selfstudy" rows={5} className="input resize-y" placeholder="If this is a self-guided or independent study, describe it here."
+                    value={fundForm.self_study_notes} onChange={(e) => setFundForm({ ...fundForm, self_study_notes: e.target.value })} />
+                </div>
+                <div>
+                  <label className="label" htmlFor="fr-intl">
+                    If this is a request to do professional development internationally, please answer the following questions.
+                    Remember that our travel grants are another place to apply for non-PD experiences, see the Faculty Committee
+                    for more details.
+                    {fundForm.is_overseas_travel && <span className="text-red-500"> *</span>}
+                  </label>
+                  <p className="text-sm font-medium text-gray-700 mt-1">Application Questions:</p>
+                  <ol className="list-decimal pl-5 text-sm text-gray-700 space-y-0.5 mb-2">
+                    {INTERNATIONAL_QUESTIONS.map((q, i) => <li key={i}>{q}</li>)}
+                  </ol>
+                  <textarea id="fr-intl" rows={6} className="input resize-y" required={fundForm.is_overseas_travel}
+                    placeholder={fundForm.is_overseas_travel ? 'Required for overseas travel — answer each question above.' : 'Only if this is international PD.'}
+                    value={fundForm.international_answers} onChange={(e) => setFundForm({ ...fundForm, international_answers: e.target.value })} />
+                </div>
+                <div>
+                  <label className="label" htmlFor="fr-notes">Additional notes</label>
+                  <textarea id="fr-notes" rows={3} className="input resize-y" placeholder="Anything else your approvers should know (optional)"
+                    value={fundForm.additional_notes} onChange={(e) => setFundForm({ ...fundForm, additional_notes: e.target.value })} />
                 </div>
                 <div className="flex gap-3">
                   <button type="button" onClick={() => setShowFundingForm(false)} className="btn-secondary flex-1">Cancel</button>
