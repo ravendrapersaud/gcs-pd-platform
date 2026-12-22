@@ -71,6 +71,7 @@ export interface SupervisorAssignment {
   staff_id: string
   supervisor_id: string
   is_primary: boolean
+  is_department_head: boolean
   created_at: string
   // joined
   staff?: Profile

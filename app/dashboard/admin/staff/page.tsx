@@ -72,7 +72,9 @@ export default function StaffRosterPage() {
   // (co-)supervisors. Seeded from the person's assignments when the drawer opens.
   const [primarySupId, setPrimarySupId] = useState('')
   const [extraSupIds, setExtraSupIds] = useState<string[]>([])
-  const [assignmentsRaw, setAssignmentsRaw] = useState<{ staff_id: string; supervisor_id: string; is_primary: boolean }[]>([])
+  // Department head (faculty only) — a co-supervisor labelled distinctly.
+  const [deptHeadId, setDeptHeadId] = useState('')
+  const [assignmentsRaw, setAssignmentsRaw] = useState<{ staff_id: string; supervisor_id: string; is_primary: boolean; is_department_head: boolean }[]>([])
   // Click-to-sort on the roster table. Default: Name A–Z (by first name, to
   // match the people-pickers). Clicking a header toggles asc/desc.
   const [sortKey, setSortKey] = useState<'name' | 'title' | 'department' | 'supervisors' | 'pdHours' | 'role'>('name')
@@ -99,7 +101,7 @@ export default function StaffRosterPage() {
       supabase.from('profiles').select('*').order('last_name'),
       supabase
         .from('supervisor_assignments')
-        .select('staff_id, supervisor_id, is_primary, supervisor:profiles!supervisor_assignments_supervisor_id_fkey(first_name, last_name, email)'),
+        .select('staff_id, supervisor_id, is_primary, is_department_head, supervisor:profiles!supervisor_assignments_supervisor_id_fkey(first_name, last_name, email)'),
       // Fetch from the earlier of the two fund-year starts, then filter per
       // person below. This column used to be a CALENDAR-year filter while
       // the UI called it "PD hours this year", so it disagreed with the
@@ -129,7 +131,7 @@ export default function StaffRosterPage() {
     for (const a of assignments ?? []) {
       const sup = a.supervisor as unknown as { first_name: string; last_name: string; email: string } | null
       if (!sup) continue
-      const name = `${sup.first_name} ${sup.last_name}${a.is_primary ? ' (Primary)' : ''}`
+      const name = `${sup.first_name} ${sup.last_name}${a.is_primary ? ' (Primary)' : a.is_department_head ? ' (Dept Head)' : ''}`
       supervisorMap[a.staff_id] = [...(supervisorMap[a.staff_id] ?? []), name]
       if (a.is_primary) primaryEmailMap[a.staff_id] = sup.email
       else secondaryEmailMap[a.staff_id] = sup.email
@@ -150,7 +152,7 @@ export default function StaffRosterPage() {
     setStaff(rows)
     setAllProfiles((profiles ?? []) as Profile[])
     setAssignmentsRaw((assignments ?? []).map((a) => ({
-      staff_id: a.staff_id, supervisor_id: a.supervisor_id, is_primary: a.is_primary,
+      staff_id: a.staff_id, supervisor_id: a.supervisor_id, is_primary: a.is_primary, is_department_head: a.is_department_head,
     })))
     setLoading(false)
   }, [])
@@ -274,7 +276,8 @@ export default function StaffRosterPage() {
     setAllotmentInput(row.pd_allotment === null || row.pd_allotment === undefined ? '' : String(row.pd_allotment))
     const mine = assignmentsRaw.filter((a) => a.staff_id === row.id)
     setPrimarySupId(mine.find((a) => a.is_primary)?.supervisor_id ?? '')
-    setExtraSupIds(mine.filter((a) => !a.is_primary).map((a) => a.supervisor_id))
+    setDeptHeadId(mine.find((a) => a.is_department_head)?.supervisor_id ?? '')
+    setExtraSupIds(mine.filter((a) => !a.is_primary && !a.is_department_head).map((a) => a.supervisor_id))
     setSaveError(null)
   }
 
@@ -384,13 +387,23 @@ export default function StaffRosterPage() {
       return
     }
 
-    // ── Reconcile supervisor assignments: exactly one primary + any number of
-    //    additional (co-)supervisors. Every surviving row is written with an
-    //    explicit is_primary, so the old "two primaries" state can't occur.
+    // ── Reconcile supervisor assignments: at most one primary, at most one
+    //    department head (faculty only), plus any number of additional
+    //    (co-)supervisors. Every surviving row is written with explicit flags,
+    //    so a person can't end up as two roles at once.
     {
       const desiredPrimary = primarySupId || null
-      const desiredExtras = extraSupIds.filter((id) => id && id !== desiredPrimary)
-      const desiredIds = new Set<string>([...(desiredPrimary ? [desiredPrimary] : []), ...desiredExtras])
+      const desiredDeptHead = (editForm.employee_type === 'faculty' ? deptHeadId : '') || null
+      // One assignment per supervisor; if the same person is picked twice,
+      // primary wins over department head wins over plain additional.
+      const desired = new Map<string, { is_primary: boolean; is_department_head: boolean }>()
+      for (const id of extraSupIds) {
+        if (id && id !== desiredPrimary && id !== desiredDeptHead) {
+          desired.set(id, { is_primary: false, is_department_head: false })
+        }
+      }
+      if (desiredDeptHead) desired.set(desiredDeptHead, { is_primary: false, is_department_head: true })
+      if (desiredPrimary) desired.set(desiredPrimary, { is_primary: true, is_department_head: false })
 
       const { data: current } = await supabase
         .from('supervisor_assignments')
@@ -399,7 +412,7 @@ export default function StaffRosterPage() {
 
       const toDelete = (current ?? [])
         .map((a) => a.supervisor_id)
-        .filter((id) => !desiredIds.has(id))
+        .filter((id) => !desired.has(id))
       if (toDelete.length > 0) {
         const { error: delErr } = await supabase
           .from('supervisor_assignments')
@@ -413,10 +426,12 @@ export default function StaffRosterPage() {
         }
       }
 
-      const upserts = [
-        ...(desiredPrimary ? [{ staff_id: selected.id, supervisor_id: desiredPrimary, is_primary: true }] : []),
-        ...desiredExtras.map((id) => ({ staff_id: selected.id, supervisor_id: id, is_primary: false })),
-      ]
+      const upserts = [...desired].map(([id, flags]) => ({
+        staff_id: selected.id,
+        supervisor_id: id,
+        is_primary: flags.is_primary,
+        is_department_head: flags.is_department_head,
+      }))
       if (upserts.length > 0) {
         const { error: supErr } = await supabase
           .from('supervisor_assignments')
@@ -690,11 +705,25 @@ export default function StaffRosterPage() {
                 <label className="label">Primary supervisor</label>
                 <select className="input" value={primarySupId} onChange={(e) => setPrimarySupId(e.target.value)}>
                   <option value="">None</option>
-                  {allProfiles.filter((p) => p.id !== selected.id && (p.role === 'supervisor' || p.role === 'admin')).sort(byFirstName).map((p) => (
+                  {allProfiles.filter((p) => p.id !== selected.id && p.id !== deptHeadId && !extraSupIds.includes(p.id) && (p.role === 'supervisor' || p.role === 'admin')).sort(byFirstName).map((p) => (
                     <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>
                   ))}
                 </select>
               </div>
+              {editForm.employee_type === 'faculty' && (
+                <div>
+                  <label className="label">Department head</label>
+                  <select className="input" value={deptHeadId} onChange={(e) => setDeptHeadId(e.target.value)}>
+                    <option value="">None</option>
+                    {allProfiles.filter((p) => p.id !== selected.id && p.id !== primarySupId && !extraSupIds.includes(p.id) && (p.role === 'supervisor' || p.role === 'admin')).sort(byFirstName).map((p) => (
+                      <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-gray-400 mt-1">
+                    Faculty only. The department head acts as a co-supervisor for this teacher &mdash; same visibility and approvals as the primary.
+                  </p>
+                </div>
+              )}
               <div>
                 <label className="label">Additional supervisors</label>
                 {extraSupIds.length > 0 && (
@@ -724,7 +753,7 @@ export default function StaffRosterPage() {
                 >
                   <option value="">+ Add a co-supervisor…</option>
                   {allProfiles
-                    .filter((p) => p.id !== selected.id && p.id !== primarySupId && !extraSupIds.includes(p.id) && (p.role === 'supervisor' || p.role === 'admin'))
+                    .filter((p) => p.id !== selected.id && p.id !== primarySupId && p.id !== deptHeadId && !extraSupIds.includes(p.id) && (p.role === 'supervisor' || p.role === 'admin'))
                     .sort(byFirstName)
                     .map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
                 </select>
