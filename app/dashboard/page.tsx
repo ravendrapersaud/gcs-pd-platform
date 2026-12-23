@@ -301,18 +301,21 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      {/* Cohort banners (one per active cohort) — render only for cohort members */}
-      <CohortHero />
-
-      {/* Quick actions — role-tailored; each tile links straight to the task */}
-      <section className="space-y-3">
-        <h2 className="font-semibold text-gray-900 text-lg">Quick actions</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {DASH_ACTIONS.filter((a) => a.roles.includes(role)).map((a) => (
-            <ActionTile key={a.href} href={a.href} icon={a.icon} label={a.label} desc={a.desc} />
-          ))}
+      {/* Quick actions (left) + cohort tiles (right, cohort members only).
+          On small screens the tiles sit above the actions. */}
+      <div className="flex flex-col-reverse lg:flex-row lg:items-start gap-6">
+        <section className="space-y-3 flex-1 min-w-0">
+          <h2 className="font-semibold text-gray-900 text-lg">Quick actions</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+            {DASH_ACTIONS.filter((a) => a.roles.includes(role)).map((a) => (
+              <ActionTile key={a.href} href={a.href} icon={a.icon} label={a.label} desc={a.desc} />
+            ))}
+          </div>
+        </section>
+        <div className="lg:pt-10 shrink-0">
+          <CohortHero />
         </div>
-      </section>
+      </div>
 
       {/* Your check-ins — next check-in, open follow-ups, and reports due */}
       <DashboardCheckIns />
