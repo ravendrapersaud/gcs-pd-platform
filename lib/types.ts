@@ -560,6 +560,8 @@ export interface Workspace {
   name: string
   description: string | null
   kind: 'team' | 'committee' | 'department' | 'cohort'
+  // Display grouping (lib/workspaceCategories.ts); separate from kind.
+  category?: 'department' | 'support_group' | 'admin_team' | 'division' | null
   rule_division: string | null
   rule_department: string | null
   rule_employee_type: string | null

@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import type { Cohort, Profile } from '@/lib/types'
+import type { Cohort, Profile, Workspace } from '@/lib/types'
+import { categoryOf, type WorkspaceCategory } from '@/lib/workspaceCategories'
 import { activeCohortsSorted, cohortShortName } from '@/lib/cohorts'
 import { roleSelfLabel } from '@/lib/roles'
 import clsx from 'clsx'
@@ -16,6 +17,12 @@ interface NavItem {
   minRole?: 'supervisor' | 'admin'
   // Departments (case-insensitive) that also get this item, regardless of role.
   extraDepartments?: string[]
+  // Shown only to cohort members / cohort managers / fund managers, or to
+  // members of at least one group in a category (so each person's sidebar
+  // lists only the kinds of groups they're actually in).
+  requires?: 'cohortMember' | 'cohortManager' | 'fundManager' | `group:${WorkspaceCategory}`
+  // Other paths that also highlight this item.
+  alsoActive?: string[]
 }
 
 interface NavSection {
@@ -155,37 +162,43 @@ const IconFunding = () => (
 
 const navSections: NavSection[] = [
   {
-    label: 'Main',
+    label: 'Your Dashboard',
     items: [
       { href: '/dashboard', label: 'Dashboard', icon: <IconDashboard /> },
-      { href: '/dashboard/resources', label: 'Resource Library', icon: <IconLibrary /> },
+      { href: '/dashboard/portfolio/me', label: 'Profile', icon: <IconId /> },
       { href: '/dashboard/goals', label: 'Goals', icon: <IconGoals /> },
-      { href: '/dashboard/projects', label: 'Projects', icon: <IconProjects /> },
-      { href: '/dashboard/pd-log', label: 'PD Log', icon: <IconPD /> },
+      { href: '/dashboard/pd-log', label: 'PD Log & Funding', icon: <IconPD /> },
       { href: '/dashboard/calendar', label: 'PD Calendar', icon: <IconCalendar /> },
-      { href: '/dashboard/workspaces', label: 'Workspaces', icon: <IconWorkspaces /> },
-      { href: '/dashboard/shout-outs', label: 'Shout-outs', icon: <IconShoutout /> },
-      { href: '/dashboard/portfolio/me', label: 'My Portfolio', icon: <IconId /> },
+      { href: '/dashboard/resources', label: 'Resource Library', icon: <IconLibrary /> },
+      { href: '/dashboard/admin/settings', label: 'Settings', icon: <IconSettings />, minRole: 'admin' },
     ],
   },
   {
-    label: 'Observations',
+    label: 'Your Groups and Connections',
     items: [
-      { href: '/dashboard/observations', label: 'Observations', icon: <IconObservations /> },
-      { href: '/dashboard/frameworks', label: 'Frameworks', icon: <IconFramework /> },
+      { href: '/dashboard/shout-outs', label: 'Shout-outs', icon: <IconShoutout /> },
+      { href: '/dashboard/cohort', label: 'Cohorts', icon: <IconCohort />, requires: 'cohortMember' },
+      { href: '/dashboard/projects', label: 'Project Teams', icon: <IconProjects /> },
+      { href: '/dashboard/departments', label: 'Departments', icon: <IconWorkspaces /> , requires: 'group:department' },
+      { href: '/dashboard/support-groups', label: 'Instructional & Support', icon: <IconWorkspaces /> , requires: 'group:support_group' },
+      { href: '/dashboard/admin-teams', label: 'Administrative Teams', icon: <IconWorkspaces /> , requires: 'group:admin_team' },
+      { href: '/dashboard/divisions', label: 'Division Faculty', icon: <IconWorkspaces /> , requires: 'group:division' },
+      { href: '/dashboard/workspaces', label: 'Browse all groups', icon: <IconWorkspaces /> },
+      { href: '/dashboard/observations', label: 'Observations & Frameworks', icon: <IconObservations />, alsoActive: ['/dashboard/frameworks'] },
     ],
   },
   {
-    label: 'Admin',
+    label: 'Admin Dashboard',
     minRole: 'supervisor',
     items: [
-      { href: '/dashboard/checkins', label: 'Team Check-ins', icon: <IconCheckins />, minRole: 'supervisor' },
-      { href: '/dashboard/approvals', label: 'Approvals', icon: <IconApprovals />, minRole: 'supervisor' },
+      { href: '/dashboard/admin/reports', label: 'Reports', icon: <IconReports /> },
+      { href: '/dashboard/cohorts', label: 'Cohorts', icon: <IconCohort />, requires: 'cohortManager' },
+      { href: '/dashboard/checkins', label: 'Team Check-Ins', icon: <IconCheckins />, minRole: 'supervisor' },
       { href: '/dashboard/admin/staff', label: 'Roster', icon: <IconStaff /> },
       { href: '/dashboard/admin/import', label: 'Import', icon: <IconImport /> },
-      { href: '/dashboard/admin/reports', label: 'Reports', icon: <IconReports /> },
+      { href: '/dashboard/admin/funding', label: 'PD Funding', icon: <IconFunding />, requires: 'fundManager' },
+      { href: '/dashboard/approvals', label: 'Approvals', icon: <IconApprovals />, minRole: 'supervisor' },
       { href: '/dashboard/admin/audit', label: 'Audit Log', icon: <IconAudit />, minRole: 'admin' },
-      { href: '/dashboard/admin/settings', label: 'Settings', icon: <IconSettings />, minRole: 'admin' },
     ],
   },
 ]
@@ -222,9 +235,8 @@ export default function Sidebar({ profile }: SidebarProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canApprove, pathname])
 
-  // The viewer's active cohort(s) drive the cohort item. Labelled generically
-  // ("New Employee", or "My Cohorts" for more than one) — never the cohort's
-  // year-specific short name like "NEC26".
+  // The viewer's active cohort(s) drive the Cohorts item ("My Cohorts" for
+  // more than one) — never the cohort's year-specific short name like "NEC26".
   const canManageCohorts = profile.role === 'admin' || profile.can_manage_cohorts === true
   const canManageFunds = profile.role === 'admin' || profile.can_manage_funds === true
   const [cohortNames, setCohortNames] = useState<string[]>([])
@@ -244,6 +256,27 @@ export default function Sidebar({ profile }: SidebarProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile.id, pathname])
 
+  // Group categories the viewer belongs to (drives the per-category links).
+  const [myCategories, setMyCategories] = useState<Set<WorkspaceCategory>>(new Set())
+  useEffect(() => {
+    let active = true
+    supabase
+      .from('workspace_members')
+      .select('workspace:workspaces(kind, category)')
+      .eq('user_id', profile.id)
+      .then(({ data }) => {
+        if (!active) return
+        const cats = new Set<WorkspaceCategory>()
+        for (const r of (data ?? []) as unknown as { workspace: Pick<Workspace, 'kind' | 'category'> | null }[]) {
+          const c = r.workspace ? categoryOf(r.workspace) : null
+          if (c) cats.add(c)
+        }
+        setMyCategories(cats)
+      })
+    return () => { active = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile.id, pathname])
+
   const handleSignOut = async () => {
     await supabase.auth.signOut()
     window.location.href = '/login'
@@ -254,28 +287,28 @@ export default function Sidebar({ profile }: SidebarProps) {
 
   const userRoleLevel = roleLevel(profile.role)
 
-  // Inject the cohort items: the member's cohort link in Main, "Cohorts"
-  // (managers) in Admin. Built per-render so they react to the flags above.
-  const displaySections: NavSection[] = navSections.map((section) => {
-    if (section.label === 'Main' && inCohort) {
-      const items = [...section.items]
-      // Stable, year-independent label (not the cohort's short name like "NEC26").
-      const label = cohortNames.length > 1 ? 'My Cohorts' : 'New Employee'
-      items.splice(1, 0, { href: '/dashboard/cohort', label, icon: <IconCohort /> })
-      return { ...section, items }
-    }
-    if (section.label === 'Admin' && (canManageCohorts || canManageFunds)) {
-      const prepend: NavItem[] = []
-      if (canManageCohorts) prepend.push({ href: '/dashboard/cohorts', label: 'Cohorts', icon: <IconCohort /> })
-      if (canManageFunds) prepend.push({ href: '/dashboard/admin/funding', label: 'PD Funding', icon: <IconFunding /> })
-      return { ...section, items: [...prepend, ...section.items] }
-    }
-    return section
-  })
+  // Items that depend on cohort membership or management flags.
+  const meets = (req?: NavItem['requires']) =>
+    !req ||
+    (req === 'cohortMember' && inCohort) ||
+    (req === 'cohortManager' && canManageCohorts) ||
+    (req === 'fundManager' && canManageFunds) ||
+    (req?.startsWith('group:') === true && myCategories.has(req.slice(6) as WorkspaceCategory))
+  const displaySections: NavSection[] = navSections.map((section) => ({
+    ...section,
+    items: section.items
+      .filter((item) => meets(item.requires))
+      .map((item) =>
+        // Members of several cohorts see "My Cohorts".
+        item.href === '/dashboard/cohort' && cohortNames.length > 1 ? { ...item, label: 'My Cohorts' } : item
+      ),
+  }))
 
-  const isActive = (href: string) => {
+  const isActive = (href: string, also: string[] = []) => {
     if (href === '/dashboard') return pathname === '/dashboard'
-    return pathname.startsWith(href)
+    // '/dashboard/cohort' must not light up for '/dashboard/cohorts' (and vice versa).
+    const under = (h: string) => pathname === h || pathname.startsWith(h + '/')
+    return under(href) || also.some(under)
   }
 
   return (
@@ -316,12 +349,12 @@ export default function Sidebar({ profile }: SidebarProps) {
                       href={item.href}
                       className={clsx(
                         'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
-                        isActive(item.href)
+                        isActive(item.href, item.alsoActive)
                           ? 'bg-white/15 text-white'
                           : 'text-navy-200 hover:bg-white/10 hover:text-white'
                       )}
                     >
-                      <span className={clsx(isActive(item.href) ? 'text-white' : 'text-navy-300')}>
+                      <span className={clsx(isActive(item.href, item.alsoActive) ? 'text-white' : 'text-navy-300')}>
                         {item.icon}
                       </span>
                       {item.label}
