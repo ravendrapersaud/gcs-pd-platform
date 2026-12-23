@@ -5,13 +5,13 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import type { Cohort, CohortSession, CohortTask } from '@/lib/types'
 import {
-  activeCohortsSorted, checklistProgress, cohortShortName, nextSession, formatSessionDate, formatTimeRange,
+  activeCohortsSorted, checklistProgress, cohortShortName, nextSession, formatSessionDate,
 } from '@/lib/cohorts'
 
-// Prominent cohort banners on the dashboard home — one per active cohort the
-// viewer belongs to (e.g. NEC26 and Associate Teachers), each with checklist
-// progress + next session, linking to that cohort's home. Renders nothing for
-// people in no cohort, so the normal dashboard is unchanged.
+// Compact cohort tiles on the dashboard home — one square per active cohort the
+// viewer belongs to (e.g. NEC26 and Associate Teachers), side by side, each with
+// the next session and checklist progress, linking to that cohort's home.
+// Renders nothing for people in no cohort, so the normal dashboard is unchanged.
 export default function CohortHero() {
   const supabase = createClient()
   const [cohorts, setCohorts] = useState<Cohort[]>([])
@@ -48,7 +48,7 @@ export default function CohortHero() {
   if (!ready || cohorts.length === 0) return null
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-wrap gap-3" aria-label="Your cohorts">
       {cohorts.map((cohort) => {
         const prog = checklistProgress(tasks.filter((t) => t.cohort_id === cohort.id), doneIds)
         const next = nextSession(sessions.filter((s) => s.cohort_id === cohort.id))
@@ -56,26 +56,23 @@ export default function CohortHero() {
           <Link
             key={cohort.id}
             href={`/dashboard/cohort?id=${cohort.id}`}
-            className="block card p-0 overflow-hidden hover:shadow-md transition-shadow"
+            title={cohort.name}
+            className="w-44 h-44 rounded-xl bg-gradient-to-br from-navy-900 to-navy-800 p-3.5 flex flex-col text-white shadow-sm hover:shadow-md hover:-translate-y-0.5 transition"
           >
-            <div className="bg-gradient-to-r from-navy-900 to-navy-800 px-5 py-4 sm:flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-navy-200 text-[11px] font-semibold uppercase tracking-widest">{cohortShortName(cohort)}</p>
-                <h2 className="font-display font-bold text-white text-lg truncate">{cohort.name}</h2>
-                <p className="text-navy-200 text-sm mt-0.5">
-                  {next
-                    ? <>Next: <span className="text-white">{next.title}</span> · {formatSessionDate(next.session_date)}{formatTimeRange(next.start_time, next.end_time) && ` · ${formatTimeRange(next.start_time, next.end_time)}`}</>
-                    : 'Your cohort home'}
-                </p>
+            <p className="text-navy-200 text-[10px] font-semibold uppercase tracking-widest truncate">{cohortShortName(cohort)}</p>
+            <p className="font-display font-bold text-[15px] leading-snug mt-0.5 line-clamp-2">{cohort.name}</p>
+            <p className="text-navy-200 text-xs mt-1.5 leading-snug line-clamp-2">
+              {next
+                ? <>Next: <span className="text-white">{next.title}</span> · {formatSessionDate(next.session_date)}</>
+                : 'Your cohort home'}
+            </p>
+            <div className="mt-auto">
+              <div className="flex items-center justify-between text-[11px] text-navy-100 mb-1">
+                <span>{prog.done}/{prog.total} checklist</span>
+                <span className="font-semibold text-white">{prog.pct}%</span>
               </div>
-              <div className="mt-3 sm:mt-0 shrink-0 sm:text-right">
-                <div className="flex items-center gap-2 sm:justify-end">
-                  <div className="w-28 bg-white/15 rounded-full h-2">
-                    <div className="h-2 rounded-full bg-grace-green" style={{ width: `${prog.pct}%` }} />
-                  </div>
-                  <span className="text-white text-sm font-medium">{prog.pct}%</span>
-                </div>
-                <span className="text-navy-100 text-xs">{prog.done}/{prog.total} checklist · Open →</span>
+              <div className="w-full bg-white/15 rounded-full h-1.5">
+                <div className="h-1.5 rounded-full bg-grace-green" style={{ width: `${prog.pct}%` }} />
               </div>
             </div>
           </Link>
