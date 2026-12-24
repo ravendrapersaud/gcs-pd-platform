@@ -24,7 +24,7 @@ interface StaffRow extends Profile {
 // Columns exactly match the CSV import format, so exports can be re-imported.
 const EXPORT_COLUMNS = [
   'employee_id', 'first_name', 'last_name', 'email', 'title',
-  'division', 'department', 'employee_type', 'role',
+  'division', 'department', 'additional_departments', 'employee_type', 'role',
   'primary_supervisor_email', 'secondary_supervisor_email', 'department_head_email',
 ] as const
 
@@ -170,7 +170,7 @@ export default function StaffRosterPage() {
     ...dataDivs.filter((d) => !DIVISION_OPTIONS.includes(d)).sort(),
   ]
 
-  const departments = Array.from(new Set(staff.map((s) => s.department).filter(Boolean))).sort() as string[]
+  const departments = Array.from(new Set(staff.flatMap((s) => [s.department, ...(s.additional_departments ?? [])]).filter(Boolean))).sort() as string[]
   // Department values already in use that aren't in the canonical groups —
   // surfaced under an "Other" optgroup so existing data stays selectable.
   const canonicalDepts = new Set(deptGroups.flatMap((g) => g.options))
@@ -185,7 +185,7 @@ export default function StaffRosterPage() {
       (s.title ?? '').toLowerCase().includes(search.toLowerCase()) ||
       (s.email ?? '').toLowerCase().includes(search.toLowerCase())
     const matchDiv = !divFilter || s.division === divFilter
-    const matchDept = !deptFilter || s.department === deptFilter
+    const matchDept = !deptFilter || s.department === deptFilter || (s.additional_departments ?? []).includes(deptFilter)
     const matchRole = !roleFilter || s.role === roleFilter
     const matchSup = !supFilter ||
       s.primarySupEmail === supFilter || s.secondarySupEmail === supFilter
@@ -220,6 +220,7 @@ export default function StaffRosterPage() {
       title: s.title ?? '',
       division: s.division ?? '',
       department: s.department ?? '',
+      additional_departments: (s.additional_departments ?? []).join('; '),
       employee_type: s.employee_type ?? '',
       role: s.role ?? '',
       primary_supervisor_email: s.primarySupEmail ?? '',
@@ -266,6 +267,7 @@ export default function StaffRosterPage() {
       title: row.title ?? '',
       division: row.division ?? '',
       department: row.department ?? '',
+      additional_departments: row.additional_departments ?? [],
       employee_id: row.employee_id ?? '',
       employee_type: row.employee_type ?? '',
       hire_year: row.hire_year ?? null,
@@ -359,6 +361,7 @@ export default function StaffRosterPage() {
       title: editForm.title ?? null,
       division: editForm.division ?? null,
       department: editForm.department ?? null,
+      additional_departments: (editForm.additional_departments ?? []).filter((d) => d && d !== editForm.department),
       employee_id: editForm.employee_id?.trim() || null,
       employee_type: editForm.employee_type || null,
       // Hire year/month: admins only.
@@ -534,6 +537,32 @@ export default function StaffRosterPage() {
                     </optgroup>
                   )}
                 </select>
+              </div>
+              <div>
+                <label className="label">Additional departments</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[...deptGroups.flatMap((g) => g.options), ...otherDepts]
+                    .filter((o, idx, all) => all.indexOf(o) === idx && o !== editForm.department)
+                    .map((o) => {
+                      const current = editForm.additional_departments ?? []
+                      const on = current.includes(o)
+                      return (
+                        <button
+                          type="button"
+                          key={o}
+                          aria-pressed={on}
+                          onClick={() => setEditForm({
+                            ...editForm,
+                            additional_departments: on ? current.filter((d) => d !== o) : [...current, o],
+                          })}
+                          className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${on ? 'bg-navy-800 text-white border-navy-800' : 'bg-white text-gray-600 border-gray-200 hover:border-navy-300'}`}
+                        >
+                          {o}
+                        </button>
+                      )
+                    })}
+                </div>
+                <p className="text-xs text-gray-400 mt-1">For people who also work in other departments, such as a teacher in two subjects. Adds them to those departments&rsquo; groups. Reports, supervision and funding use the primary department above.</p>
               </div>
               <div>
                 <label className="label">Employee ID</label>
@@ -1110,7 +1139,12 @@ export default function StaffRosterPage() {
                     </div>
                   </td>
                   <td className="px-4 py-3 text-gray-600 hidden md:table-cell">{s.title ?? '—'}</td>
-                  <td className="px-4 py-3 text-gray-500 hidden lg:table-cell">{s.department ?? '—'}</td>
+                  <td className="px-4 py-3 text-gray-500 hidden lg:table-cell">
+                    {s.department ?? '—'}
+                    {(s.additional_departments ?? []).length > 0 && (
+                      <span className="block text-xs text-gray-400">+ {(s.additional_departments ?? []).join(', ')}</span>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-gray-500 hidden lg:table-cell text-xs">{s.supervisors}</td>
                   <td className="px-4 py-3 text-right font-semibold text-navy-800">{s.pdHours.toFixed(1)}</td>
                   <td className="px-4 py-3 text-center">

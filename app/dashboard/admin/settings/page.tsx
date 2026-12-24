@@ -522,10 +522,18 @@ function DepartmentsSection() {
     if (n > 0 && !window.confirm(`Rename “${old}” to “${name}” and move ${n} ${n === 1 ? 'person' : 'people'} to it?`)) return
     const next = items.map((d, idx) => (idx === i ? name : d))
     await run(next, async () => {
-      if (n === 0) return null
       // Reassign everyone in the old department before updating the choice list.
       const { error: e } = await supabase.from('profiles').update({ department: name }).eq('department', old).select('id')
-      return e ? `Reassigning people failed: ${e.message}` : null
+      if (e) return `Reassigning people failed: ${e.message}`
+      // Also rename it in anyone's additional departments.
+      const { data: extra, error: e2 } = await supabase.from('profiles').select('id, additional_departments').contains('additional_departments', [old])
+      if (e2) return `Reassigning additional departments failed: ${e2.message}`
+      for (const p of (extra ?? []) as { id: string; additional_departments: string[] }[]) {
+        const next = p.additional_departments.map((d) => (d === old ? name : d))
+        const { error: e3 } = await supabase.from('profiles').update({ additional_departments: next }).eq('id', p.id)
+        if (e3) return `Reassigning additional departments failed: ${e3.message}`
+      }
+      return null
     })
   }
 

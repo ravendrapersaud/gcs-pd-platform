@@ -9,6 +9,7 @@ interface CsvRow {
   title?: string
   division?: string
   department?: string
+  additional_departments?: string
   employee_id?: string
   employee_type?: string
   role?: string
@@ -248,6 +249,7 @@ export async function POST(request: NextRequest) {
         title: row.title?.trim() || null,
         division: row.division?.trim() || null,
         department: row.department?.trim() || null,
+        additional_departments: (row.additional_departments ?? '').split(/[;|]/).map((d) => d.trim()).filter(Boolean),
         employee_id: row.employee_id?.trim() || null,
         employee_type: employeeType,
       }

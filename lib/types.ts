@@ -43,6 +43,8 @@ export interface Profile {
   title: string | null
   division: string | null
   department: string | null
+  // Other departments this person also belongs to (department primary is `department`).
+  additional_departments?: string[]
   employee_id: string | null
   hire_year?: number | null // year hired (lib/hireDate.ts)
   hire_month?: number | null // 1–12, optional
