@@ -5,9 +5,6 @@ import { createClient } from '@/lib/supabase/client'
 
 export default function LoginPage() {
   const supabase = createClient()
-  const [showEmail, setShowEmail] = useState(false)
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -38,19 +35,6 @@ export default function LoginPage() {
     if (error) {
       setError(error.message)
       setLoading(false)
-    }
-  }
-
-  const handleEmailLogin = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setLoading(true)
-    setError(null)
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) {
-      setError(error.message)
-      setLoading(false)
-    } else {
-      window.location.href = '/dashboard'
     }
   }
 
@@ -112,62 +96,6 @@ export default function LoginPage() {
               </svg>
               Continue with Google
             </button>
-
-            {/* Divider */}
-            <div className="relative my-5">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-gray-200" />
-              </div>
-              <div className="relative flex justify-center text-xs text-gray-400">
-                <span className="bg-white px-3">or for dev testing</span>
-              </div>
-            </div>
-
-            {/* Email/password collapsible */}
-            {!showEmail ? (
-              <button
-                onClick={() => setShowEmail(true)}
-                className="w-full text-center text-sm text-gray-500 hover:text-navy-700 underline underline-offset-2 transition-colors"
-              >
-                Sign in with email &amp; password
-              </button>
-            ) : (
-              <form onSubmit={handleEmailLogin} className="space-y-3">
-                <div>
-                  <label htmlFor="email" className="label">Email</label>
-                  <input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@gcschool.org"
-                    className="input"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="password" className="label">Password</label>
-                  <input
-                    id="password"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="input"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="btn-primary w-full mt-1"
-                >
-                  {loading ? 'Signing in…' : 'Sign in'}
-                </button>
-              </form>
-            )}
 
             {/* Note */}
             <p className="mt-6 text-center text-xs text-gray-400">
