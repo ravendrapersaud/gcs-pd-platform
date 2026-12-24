@@ -543,6 +543,7 @@ export default function StaffRosterPage() {
                 <div className="flex flex-wrap gap-1.5">
                   {[...deptGroups.flatMap((g) => g.options), ...otherDepts]
                     .filter((o, idx, all) => all.indexOf(o) === idx && o !== editForm.department)
+                    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
                     .map((o) => {
                       const current = editForm.additional_departments ?? []
                       const on = current.includes(o)
